@@ -637,7 +637,7 @@ const iso = d => d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+
 function segunda(d){ d=new Date(d); d.setHours(12,0,0,0); d.setDate(d.getDate()-((d.getDay()+6)%7)); return d; }
 const esc = s => String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // o banco guarda CHECK LIST e CHECK BAR; na tela aparece em português
-function emPt(t){ return String(t||"").replace(/check list/gi,"Lista de conferência").replace(/check bar/gi,"Conferência do bar"); }
+function emPt(t){ return String(t||"").replace(/check list/gi,"Checklist").replace(/check bar/gi,"Checklist do bar"); }
 
 // ===== Dados =====
 // Ficam no banco online (Supabase). O aparelho guarda uma cópia para abrir mais rápido e sem internet.
@@ -1580,7 +1580,10 @@ desenhar=function(){ desenharAntesVisual(); arrumarVisual(); };
 
 
 // ===== Etapa 2 do visual: Tarefas em cartões (celular) e Semana com hoje em destaque =====
-const NOME_COL={"CHECK LIST":"Lista de conferência","1ª TEMP":"1ª Temperatura","2ª TEMP":"2ª Temperatura","AMOSTRA":"Amostra","CHECK BAR":"Conferência do bar"};
+const NOME_COL={"CHECK LIST":"Checklist","1ª TEMP":"1ª Temperatura","2ª TEMP":"2ª Temperatura","AMOSTRA":"Amostra","CHECK BAR":"Checklist do bar"};
+// nome completo da tarefa com o lugar: "Checklist da Padaria", "Checklist do bar do Tênis", "Tênis – 1ª Temperatura"
+const LOCAL_FEM=["PADARIA","PRODUÇÃO","CENTRAL","LARENA"];
+function nomeTar(l,c,sep,nomes){ const de=(LOCAL_FEM.indexOf(l)>=0?" da ":" do ")+nomeLocal(l); return c==="CHECK LIST"?"Checklist"+de:c==="CHECK BAR"?"Checklist do bar"+de:nomeLocal(l)+(sep||" – ")+((nomes||NOME_COL)[c]||c); }
 const nomeLocal=l=>l==="TOCTOC"?"TocToc":l.toLowerCase().replace(/(^|\s)\S/g,x=>x.toUpperCase());
 let verPassados=false;
 function desenharCardsTarefas(){
@@ -2907,7 +2910,7 @@ salvarTarefa=async function(dia,l,c,p){
     if(p){ const p2=dia.split("-").map(Number), i=idxDia(new Date(p2[0],p2[1]-1,p2[2],12)), st=situacaoPessoa(p,l,i,dia);
       if(st.bloq&&st.txt!=="folga"){ alert(p+": "+st.txt+". Escolha outra pessoa."); desenharTarefas(); return; }
       if(st.aviso&&!confirm(p+" "+st.aviso+". Quer marcar mesmo assim?")){ desenharTarefas(); return; } }
-    if(antes&&!confirm(p?"Trocar "+antes+" por "+p+" em "+nomeLocal(l)+" – "+NOME_COL[c]+"?":"Tirar "+antes+" de "+nomeLocal(l)+" – "+NOME_COL[c]+"?")){ desenharTarefas(); return; }
+    if(antes&&!confirm(p?"Trocar "+antes+" por "+p+" em "+nomeTar(l,c)+"?":"Tirar "+antes+" de "+nomeTar(l,c)+"?")){ desenharTarefas(); return; }
     desfazerTar.push([{dia:dia,l:l,c:c,antes:antes}]); if(desfazerTar.length>20) desfazerTar.shift(); }
   return salvarTarefa_B5(dia,l,c,p);
 };
@@ -2936,7 +2939,7 @@ carregarTarefas=async function(){ await carregarTarefas_B5(); const ck="testeAP_
 function podeMarcar(k){ const q=k.split("|"), quem=localStorage.getItem("testeAP_quem")||""; return !!tarefasSemana[k]&&q[0]<=iso(new Date())&&!semanaPassada(inicio)&&(papel==="editor"||tarefasSemana[k]===quem); }
 async function marcarFeito(k){ if(!podeMarcar(k)) return; const q=k.split("|"), on=!tarefasFeito[k], st=document.getElementById("tarStatus");
   if(navigator.onLine===false||soSalvo){ if(st) st.textContent="Precisa de internet para marcar como feita."; return; }
-  if(!on&&!confirm("Desmarcar "+nomeLocal(q[1])+" – "+NOME_COL[q[2]]+" como feita?")) return;
+  if(!on&&!confirm("Desmarcar "+nomeTar(q[1],q[2])+" como feita?")) return;
   const em=new Date().toISOString(); const r0=await sb.rpc("tarefa_marcar_feito",{p_dia:q[0],p_local:q[1],p_coluna:q[2],p_feito:on}); const r=(r0.error||r0.data!=="ok")?{error:r0.error||r0.data}:{};
   if(r&&r.error){ if(st) st.textContent="Não consegui salvar. Confira a internet e tente de novo."; return; }
   if(on) tarefasFeito[k]={em:em,por:meuEmail}; else delete tarefasFeito[k];
@@ -3023,7 +3026,7 @@ function arrumarCfgB6(){ const sub=document.getElementById("cfgSenhaSub"); if(su
   const bl=document.getElementById("btnLiberar"); if(bl) bl.style.display=papel==="editor"?"":"none"; }
 // 20. acessibilidade: rótulo em cada seletor da escala e das tarefas
 function rotularB6(){
-  document.querySelectorAll("#tabTar select, #cardsTar select").forEach(sel=>{ if(sel.getAttribute("aria-label")) return; const m=(sel.getAttribute("onchange")||"").match(/salvarTarefa\('([^']+)','([^']+)','([^']+)'/); if(m) sel.setAttribute("aria-label",nomeLocal(m[2])+" – "+(NOME_COL[m[3]]||m[3])+": quem faz"); });
+  document.querySelectorAll("#tabTar select, #cardsTar select").forEach(sel=>{ if(sel.getAttribute("aria-label")) return; const m=(sel.getAttribute("onchange")||"").match(/salvarTarefa\('([^']+)','([^']+)','([^']+)'/); if(m) sel.setAttribute("aria-label",nomeTar(m[2],m[3])+": quem faz"); });
   document.querySelectorAll("#cards .card").forEach(cd=>{ const t=(cd.querySelector(".tit")||{}).textContent||""; cd.querySelectorAll(".lin").forEach(l=>{ const n=(l.querySelector("b")||{}).textContent||""; l.querySelectorAll("select,input").forEach(x=>{ if(!x.getAttribute("aria-label")) x.setAttribute("aria-label",(n?n+", ":"")+t.split("·").slice(0,2).join(" ").trim()+(x.tagName==="INPUT"?" (setor)":"")); }); }); });
   const ir=document.getElementById("irData"); if(ir&&!ir.getAttribute("aria-label")) ir.setAttribute("aria-label","Ir para a semana desta data");
   document.querySelectorAll("#eventos input:not([aria-label])").forEach(x=>{ if(!x.closest("label")) x.setAttribute("aria-label","Observação da semana"); });
@@ -3173,7 +3176,7 @@ function dataCurta(d){ const p=d.split("-"); return SIG[diaIdx(d)]+" "+p[2]+"/"+
 function cartaoTrocaTar(t){
   const eu=meuNomeEscala(), q=x=>x?new Date(x).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
   let h="<div class='tr-card tr-"+t.estado+"'><div class='tr-cab'><b>"+esc(t.pedinte)+" → "+esc(t.colega)+"</b><span class='tr-est'>"+ESTADO_TT[t.estado]+"</span></div>"
-   +"<div class='tr-dia'><b>"+dataCurta(t.dia)+"</b> · "+esc(nomeLocal(t.local))+" – "+esc(NOME_COL[t.coluna]||t.coluna)+"</div>";
+   +"<div class='tr-dia'><b>"+dataCurta(t.dia)+"</b> · "+esc(nomeTar(t.local,t.coluna))+"</div>";
   let reg="Pedido em "+q(t.criado_em); if(t.colega_resp_em) reg+=" · "+esc(t.colega)+(t.estado==="recusada"&&!t.decidido_em?" recusou":" aceitou")+" em "+q(t.colega_resp_em);
   if(t.decidido_em&&t.estado!=="cancelada") reg+=" · "+(t.estado==="aprovada"?"Aprovada":"Recusada")+" por "+esc(nomeDe(t.decidido_por))+" em "+q(t.decidido_em);
   if(t.estado==="cancelada") reg+=" · Cancelada em "+q(t.decidido_em);
@@ -3205,7 +3208,7 @@ async function responderTrocaTar(id,aceita){ if(!aceita&&!confirm("Recusar esse 
   if(v&&aceita){ await carregarTarefas(); desenharTarefas(); desenharMinhasTarefas(); if(aba==="hoje") desenhar(); } }
 async function cancelarTrocaTar(id){ if(!confirm("Desistir desse pedido?")) return; await rpcTar("tarefa_troca_cancelar",{p_id:id},"Pedido cancelado."); }
 async function decidirTrocaTar(id,aprova){ const t=trocasTar.find(x=>x.id===id); if(!t) return; let obs=null;
-  if(aprova){ if(!confirm("Aprovar: "+nomeLocal(t.local)+" – "+(NOME_COL[t.coluna]||t.coluna)+" ("+dataCurta(t.dia)+") passa de "+t.pedinte+" para "+t.colega+"? Fica no Histórico.")) return; }
+  if(aprova){ if(!confirm("Aprovar: "+nomeTar(t.local,t.coluna)+" ("+dataCurta(t.dia)+") passa de "+t.pedinte+" para "+t.colega+"? Fica no Histórico.")) return; }
   else { obs=prompt("Recusar a troca. Quer deixar um motivo? (opcional)",""); if(obs===null) return; }
   const v=await rpcTar("tarefa_troca_decidir",{p_id:id,p_aprova:aprova,p_obs:obs},aprova?"Troca aprovada ✓ A tarefa já mudou.":"Troca recusada.");
   if(v&&aprova){ await carregarTarefas(); desenharTarefas(); desenharMinhasTarefas(); } }
@@ -3214,7 +3217,7 @@ function pedirTrocaTar(k){
   const ops=PODE_TROCAR_TAR.filter(n=>n!==eu).map(n=>{ const c=(s.pessoas[n]||[])[i], ok=entraDivisao(n,i)&&trabalha(c); return "<option value='"+n+"'"+(ok?"":" disabled")+">"+n+(ok?"":(foraDaDivisao(c)?" ("+ondeFora(c)+")":" (não trabalha)"))+"</option>"; }).join("");
   const v=document.getElementById("zapModal"); if(v) v.remove();
   document.body.insertAdjacentHTML("beforeend","<div id='zapModal' class='zap-modal' role='dialog' aria-label='Pedir troca de tarefa'><div class='zm-caixa'><div class='zm-top'><b>Pedir troca de tarefa</b><button onclick=\"document.getElementById('zapModal').remove()\" aria-label='Fechar'>✕</button></div>"
-   +"<div class='zm-dica'><b>"+dataCurta(q[0])+"</b> · "+esc(nomeLocal(q[1]))+" – "+esc(NOME_COL[q[2]]||q[2])+"</div>"
+   +"<div class='zm-dica'><b>"+dataCurta(q[0])+"</b> · "+esc(nomeTar(q[1],q[2]))+"</div>"
    +"<label class='zm-l'>Passar para quem?<select id='ttCom'><option value=''>Escolher…</option>"+ops+"</select></label>"
    +"<div class='zm-dica'>A tarefa muda assim que a colega aceitar no app.</div>"
    +"<div class='zm-bt'><button class='btn linha' onclick=\"document.getElementById('zapModal').remove()\">Cancelar</button><button class='btn cheio' id='ttEnviar' onclick=\"enviarTrocaTar('"+k+"')\">Enviar pedido</button></div></div></div>");
@@ -3320,7 +3323,7 @@ async function sugerirRedistribuicao(nome,isoD,antes){
   const ops=sel=>"<option value=''>Deixar sem ninguém</option>"+cand.concat(APOIO_CHEFIA).map(n=>"<option"+(n===sel?" selected":"")+">"+n+"</option>").join("");
   const v=document.getElementById("zapModal"); if(v) v.remove();
   document.body.insertAdjacentHTML("beforeend","<div id='zapModal' class='zap-modal' role='dialog' aria-label='Nova divisão'><div class='zm-caixa'><div class='zm-top'><b>Nova divisão · "+DIAS[i]+" "+d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+"</b><button onclick=\"document.getElementById('zapModal').remove()\" aria-label='Fechar'>✕</button></div>"
-   +buraco+(sug.length?"<div class='zm-dica'>Tarefas que eram de "+esc(nome)+". Confira e toque em Autorizar.</div>"+sug.map((t,k)=>"<label class='zm-l'>"+esc(nomeLocal(t.local))+" – "+esc(NOME_COL[t.coluna]||t.coluna)+"<select class='rdSel' data-k='"+k+"'>"+ops(t.nova)+"</select></label>").join("")
+   +buraco+(sug.length?"<div class='zm-dica'>Tarefas que eram de "+esc(nome)+". Confira e toque em Autorizar.</div>"+sug.map((t,k)=>"<label class='zm-l'>"+esc(nomeTar(t.local,t.coluna))+"<select class='rdSel' data-k='"+k+"'>"+ops(t.nova)+"</select></label>").join("")
       +"<div class='zm-bt'><button class='btn linha' onclick=\"document.getElementById('zapModal').remove()\">Agora não</button><button class='btn cheio' id='rdOk'>Autorizar</button></div>"
       :"<div class='zm-dica'>"+esc(nome)+" não tinha tarefas nesse dia.</div><div class='zm-bt'><button class='btn cheio' onclick=\"document.getElementById('zapModal').remove()\">OK</button></div>")+"</div></div>");
   const bt=document.getElementById("rdOk"); if(bt) bt.onclick=async()=>{ bt.disabled=true; const em=new Date().toISOString(); let n=0;
@@ -3381,7 +3384,7 @@ podeMarcar=function(k){ const q=k.split("|"), quem=localStorage.getItem("testeAP
 const desenharMinhasTarefas_AU=desenharMinhasTarefas;
 desenharMinhasTarefas=function(){ desenharMinhasTarefas_AU(); const el=document.getElementById("minhasTarefas"), quem=localStorage.getItem("testeAP_quem")||""; if(!el||!quem) return;
   const ks=Object.keys(tarefasSemana).filter(k=>respDe(tarefasSemana[k])===quem).sort(); if(!ks.length||el.querySelector(".est-lista")) return;
-  const bl=el.querySelector(".bloco")||el; bl.insertAdjacentHTML("beforeend","<div class='est-lista'><b>Com "+ESTAG+" (você é responsável)</b><ul>"+ks.map(k=>{ const q=k.split("|"), d=dataDe(q[0]); return "<li>"+SIG[idxDia(d)]+" "+d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+": "+esc(nomeLocal(q[1]))+" – "+esc(NOME_COL[q[2]]||q[2])+(tarefasFeito[k]?" <b class='feito-txt'>✓ feita</b>":"")+"</li>"; }).join("")+"</ul></div>"); };
+  const bl=el.querySelector(".bloco")||el; bl.insertAdjacentHTML("beforeend","<div class='est-lista'><b>Com "+ESTAG+" (você é responsável)</b><ul>"+ks.map(k=>{ const q=k.split("|"), d=dataDe(q[0]); return "<li>"+SIG[idxDia(d)]+" "+d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+": "+esc(nomeTar(q[1],q[2]))+(tarefasFeito[k]?" <b class='feito-txt'>✓ feita</b>":"")+"</li>"; }).join("")+"</ul></div>"); };
 function arrumarChegadaTar(){ if(aba!=="tarefas"||diaTarIso()!==hojeIso()) return;
   document.querySelectorAll("#cardsTar .tc-lin").forEach(lin=>{ if(lin.querySelector(".chg")) return; const b=lin.querySelector("b"), s=lin.querySelector("select"); const n=b?b.textContent:(s&&s.value&&s.value!=="__EST"?s.value:""); const c=chegadasHoje.find(x=>x.nome===n);
     if(c) lin.insertAdjacentHTML("beforeend","<span class='chg"+(c.confirmado_em?" ok":"")+"' title='No clube'>no clube</span>"); }); }
@@ -3414,7 +3417,7 @@ aplicarMud=function(m){ if(!m.aus) return aplicarMud_AU(m);
  document.head.appendChild(st); })();
 // --- ✓ sem internet: fica no aparelho com a hora real do toque e sobe quando a internet voltar ---
 marcarFeito=async function(k){ if(!podeMarcar(k)) return; const q=k.split("|"), on=!tarefasFeito[k], st=document.getElementById("tarStatus");
-  if(!on&&!confirm("Desmarcar "+nomeLocal(q[1])+" – "+NOME_COL[q[2]]+" como feita?")) return;
+  if(!on&&!confirm("Desmarcar "+nomeTar(q[1],q[2])+" como feita?")) return;
   const em=new Date().toISOString(); let ok=false;
   if(navigator.onLine!==false&&!soSalvo){ try{ const r=await sb.rpc("tarefa_marcar_feito",{p_dia:q[0],p_local:q[1],p_coluna:q[2],p_feito:on,p_quando:em}); if(!r.error&&r.data!=="ok"){ if(st) st.textContent="Não foi possível marcar (sem permissão)."; return; } ok=!r.error; }catch(e){} }
   if(!ok){ let L=filaNet().filter(x=>!(x.t==="feito"&&x.dia===q[0]&&x.local===q[1]&&x.coluna===q[2])); L.push({t:"feito",dia:q[0],local:q[1],coluna:q[2],feito:on,quando:em}); guardarPendentes(L); semNet=true; mostrarAvisoOffline(); }
@@ -3445,7 +3448,7 @@ const MT_IC={
  clo:'<path d="M3 18h18"/><path d="M5 18a7 7 0 0 1 14 0"/><path d="M12 9V7"/>'};
 function icArea(l){ const m={"PADARIA":"pao","DOCE":"doce","SALGADO":"salg","TÊNIS":"bola","TOCTOC":"copo","PARQUINHO":"parq","RESTÔ":"talh","CENTRAL":"pred","PRODUÇÃO":"pan","LARENA":"copo","EVENTO":"estr","DIRETORIA":"pred","SUSHI":"talh","HAPPY CENTRAL":"copo","FEIJOADA":"pan"}; const k=m[l]||(l.indexOf("BUFFET")===0?"clo":"estr");
   return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+MT_IC[k]+'</svg>'; }
-const COL_CURTA={"CHECK LIST":"Lista de conferência","1ª TEMP":"1ª Temp","2ª TEMP":"2ª Temp","AMOSTRA":"Amostra","CHECK BAR":"Conferência do bar"};
+const COL_CURTA={"CHECK LIST":"Checklist","1ª TEMP":"1ª Temp","2ª TEMP":"2ª Temp","AMOSTRA":"Amostra","CHECK BAR":"Checklist do bar"};
 let mtDia=null, mtAtual="";
 const horaDe=em=>{ try{ return new Date(em).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); }catch(e){ return ""; } };
 const minhaChave=(v,quem)=>v===quem||respDe(v)===quem;
@@ -3471,11 +3474,11 @@ function desenharPlanilha(){
       const feitas=doDia.filter(k=>tarefasFeito[k]).sort((a,b)=>String(tarefasFeito[b].em).localeCompare(String(tarefasFeito[a].em)));
       h+="<div class='mt-topo'>";
       if(prox){ const q=prox.split("|"), pode=podeMarcar(prox);
-        h+="<div class='mt-prox'><div class='mt-prox-t'>"+(mtDia===hj?"Próxima tarefa":"Primeira tarefa do dia")+"</div><div class='mt-prox-l'><span class='mt-ic'>"+icArea(q[1])+"</span><div><b>"+esc(nomeLocal(q[1]))+" · "+esc(NOME_COL[q[2]]||q[2])+"</b><small>"+esc(mtHora(q[1],mtDia)||"horário a definir")+(respDe(tarefasSemana[prox])?" · com "+ESTAG:"")+"</small></div>"
+        h+="<div class='mt-prox'><div class='mt-prox-t'>"+(mtDia===hj?"Próxima tarefa":"Primeira tarefa do dia")+"</div><div class='mt-prox-l'><span class='mt-ic'>"+icArea(q[1])+"</span><div><b>"+esc(nomeTar(q[1],q[2]," · "))+"</b><small>"+esc(mtHora(q[1],mtDia)||"horário a definir")+(respDe(tarefasSemana[prox])?" · com "+ESTAG:"")+"</small></div>"
           +(pode?"<button class='mt-ok' data-k=\""+esc(prox)+"\" aria-label='Marcar como feita'>✓</button>":"")+"</div></div>"; }
       else h+="<div class='mt-prox mt-tudo'>✓ Tudo feito neste dia. Obrigado!</div>";
       h+=barraProg(f,doDia.length);
-      if(feitas.length) h+="<div class='mt-feitas'>Já feito: "+feitas.slice(0,4).map(k=>{ const q=k.split("|"); return esc(nomeLocal(q[1]))+" "+esc(COL_CURTA[q[2]])+" <b>"+horaDe(tarefasFeito[k].em)+"</b>"; }).join(" · ")+(feitas.length>4?" …":"")+"</div>";
+      if(feitas.length) h+="<div class='mt-feitas'>Já feito: "+feitas.slice(0,4).map(k=>{ const q=k.split("|"); return esc(nomeTar(q[1],q[2]," ",COL_CURTA))+" <b>"+horaDe(tarefasFeito[k].em)+"</b>"; }).join(" · ")+(feitas.length>4?" …":"")+"</div>";
       h+="</div>";
       const cols=COLUNAS.filter(c=>doDia.some(k=>k.split("|")[2]===c)), areas=[...new Set(doDia.map(k=>k.split("|")[1]))];
       h+="<table class='mt-tab'><thead><tr><th>Área</th>"+cols.map(c=>"<th>"+esc(COL_CURTA[c]).replace(" ","<br>")+"</th>").join("")+"</tr></thead><tbody>"+areas.map(l=>{
@@ -3483,23 +3486,23 @@ function desenharPlanilha(){
         return "<tr class='"+(ok===tot?"fim":"")+"'><th><span class='mt-ic'>"+icArea(l)+"</span><span class='mt-an'>"+esc(nomeLocal(l))+"<small>"+esc(mtHora(l,mtDia))+(ok===tot?" · ✓":" · "+ok+"/"+tot)+"</small></span></th>"+cols.map(c=>{
           const k=mtDia+"|"+l+"|"+c; if(ks.indexOf(k)<0) return "<td class='vz'>·</td>";
           const fd=tarefasFeito[k], pode=podeMarcar(k), est=respDe(tarefasSemana[k])?"<i class='mt-est'>Estag.</i>":"";
-          return "<td>"+(pode?"<button class='mt-ok"+(fd?" on":"")+"' data-k=\""+esc(k)+"\" aria-label='"+esc(nomeLocal(l)+" "+COL_CURTA[c])+(fd?" feita":" marcar")+"'>"+(fd?"✓":"")+"</button>":"<span class='mt-ok trav"+(fd?" on":"")+"'>"+(fd?"✓":"")+"</span>")+(fd?"<small>"+horaDe(fd.em)+"</small>":"")+est+"</td>"; }).join("")+"</tr>"; }).join("")+"</tbody></table>";
+          return "<td>"+(pode?"<button class='mt-ok"+(fd?" on":"")+"' data-k=\""+esc(k)+"\" aria-label='"+esc(nomeTar(l,c," ",COL_CURTA))+(fd?" feita":" marcar")+"'>"+(fd?"✓":"")+"</button>":"<span class='mt-ok trav"+(fd?" on":"")+"'>"+(fd?"✓":"")+"</span>")+(fd?"<small>"+horaDe(fd.em)+"</small>":"")+est+"</td>"; }).join("")+"</tr>"; }).join("")+"</tbody></table>";
       if(mtDia>hj) h+="<div class='mt-dica'>"+"Dia futuro: o ✓ libera no próprio dia."+"</div>";
     }
   }
   // equipe ao vivo
   if(mtDia){
-    const ksT=todas.filter(k=>k.split("|")[0]===mtDia), ks=ksT.filter(k=>!ehApoio(tarefasSemana[k])), apo={}; ksT.filter(k=>ehApoio(tarefasSemana[k])).forEach(k=>{ (apo[tarefasSemana[k]]=apo[tarefasSemana[k]]||[]).push(nomeLocal(k.split("|")[1])+" "+COL_CURTA[k.split("|")[2]]); });
+    const ksT=todas.filter(k=>k.split("|")[0]===mtDia), ks=ksT.filter(k=>!ehApoio(tarefasSemana[k])), apo={}; ksT.filter(k=>ehApoio(tarefasSemana[k])).forEach(k=>{ (apo[tarefasSemana[k]]=apo[tarefasSemana[k]]||[]).push(nomeTar(k.split("|")[1],k.split("|")[2]," ",COL_CURTA)); });
     if(Object.keys(apo).length) h+="<div class='mt-eq'><small class='mt-apoio'>"+Object.keys(apo).map(n=>"<b>"+esc(n)+"</b> (apoio, sem ✓): "+esc(apo[n].join(", "))).join("<br>")+"</small></div>";
     if(ks.length){
       const pes={}; ks.forEach(k=>{ const v=tarefasSemana[k], n=v; (pes[n]=pes[n]||[]).push(k); });
       const ar={}; ks.forEach(k=>{ const l=k.split("|")[1]; (ar[l]=ar[l]||[]).push(k); });
       h+="<div class='mt-eq'><div class='mt-eq-t'><b>Equipe · "+(mtDia===hj?"hoje":dataDe(mtDia).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}))+"</b><small>ao vivo · "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})+"</small></div>";
       h+=Object.keys(pes).sort().map(n=>{ const L=pes[n], f=L.filter(k=>tarefasFeito[k]), ult=f.sort((a,b)=>String(tarefasFeito[b].em).localeCompare(String(tarefasFeito[a].em)))[0];
-        return "<div class='mt-p'><div class='mt-p-n'><b>"+esc(n)+"</b><span>"+f.length+"/"+L.length+"</span></div><div class='prog'><div style='width:"+Math.round(f.length*100/L.length)+"%'></div></div>"+(ult?"<small>Último ✓: "+esc(nomeLocal(ult.split("|")[1]))+" "+esc(COL_CURTA[ult.split("|")[2]])+" às "+horaDe(tarefasFeito[ult].em)+"</small>":"<small>Nenhum ✓ ainda</small>")+"</div>"; }).join("");
+        return "<div class='mt-p'><div class='mt-p-n'><b>"+esc(n)+"</b><span>"+f.length+"/"+L.length+"</span></div><div class='prog'><div style='width:"+Math.round(f.length*100/L.length)+"%'></div></div>"+(ult?"<small>Último ✓: "+esc(nomeTar(ult.split("|")[1],ult.split("|")[2]," ",COL_CURTA))+" às "+horaDe(tarefasFeito[ult].em)+"</small>":"<small>Nenhum ✓ ainda</small>")+"</div>"; }).join("");
       h+="<div class='mt-areas'>"+Object.keys(ar).sort((a,b)=>LOCAIS_ORD(a)-LOCAIS_ORD(b)).map(l=>{ const L=ar[l], f=L.filter(k=>tarefasFeito[k]).length; return "<span class='mt-ch"+(f===L.length?" ok":"")+"'>"+icArea(l)+esc(nomeLocal(l))+" "+f+"/"+L.length+"</span>"; }).join("")+"</div>";
       if(papel==="editor"){ const falta=ks.filter(k=>!tarefasFeito[k]).sort(mtOrdem);
-        h+="<details class='mt-res'"+(falta.length?" open":"")+"><summary>Resumo da coordenação: "+(falta.length?falta.length+" pendente(s)":"tudo feito ✓")+"</summary>"+Object.keys(pes).sort().map(n=>{ const p=falta.filter(k=>pes[n].indexOf(k)>=0); return p.length?"<div><b>"+esc(n)+":</b> "+p.map(k=>{ const q=k.split("|"); return esc(nomeLocal(q[1]))+" "+esc(COL_CURTA[q[2]]); }).join(", ")+"</div>":""; }).join("")+"</details>"; }
+        h+="<details class='mt-res'"+(falta.length?" open":"")+"><summary>Resumo da coordenação: "+(falta.length?falta.length+" pendente(s)":"tudo feito ✓")+"</summary>"+Object.keys(pes).sort().map(n=>{ const p=falta.filter(k=>pes[n].indexOf(k)>=0); return p.length?"<div><b>"+esc(n)+":</b> "+p.map(k=>{ const q=k.split("|"); return esc(nomeTar(q[1],q[2]," ",COL_CURTA)); }).join(", ")+"</div>":""; }).join("")+"</details>"; }
       h+="</div>";
     }
   }
@@ -3632,7 +3635,7 @@ function hfMostrar(){ const res=document.getElementById("hfRes"); if(!res||!hfDa
   h+=tab("Por área",grupo(t=>(typeof nomeLocal==="function"?nomeLocal(t.local):t.local)))+tab("Por tipo",grupo(t=>curto(t.coluna)));
   const dias=[...new Set(conta.map(t=>t.dia))].sort().reverse();
   if(dias.length){ h+='<h4>Dia a dia</h4>'; dias.forEach(d=>{ const ts=conta.filter(t=>t.dia===d).sort((a,b)=>(a.feito_em||"z").localeCompare(b.feito_em||"z")); const f=ts.filter(t=>t.feito_em).length;
-    h+='<details class="hf-dia"'+(dias.length===1?' open':'')+'><summary>'+hfDiaSem(d)+', '+hfData(d)+' · '+f+' de '+ts.length+'</summary><ul>'+ts.map(t=>'<li class="'+(t.feito_em?'ok':'nao')+'"><span>'+(t.feito_em?'✓ '+hfHora(t.feito_em):'sem ✓')+'</span> '+(typeof nomeLocal==="function"?nomeLocal(t.local):t.local)+' · '+curto(t.coluna)+((ed&&!quem)||t.pessoa!==quem?' · <i>'+t.pessoa+'</i>':'')+'</li>').join("")+'</ul></details>'; }); }
+    h+='<details class="hf-dia"'+(dias.length===1?' open':'')+'><summary>'+hfDiaSem(d)+', '+hfData(d)+' · '+f+' de '+ts.length+'</summary><ul>'+ts.map(t=>'<li class="'+(t.feito_em?'ok':'nao')+'"><span>'+(t.feito_em?'✓ '+hfHora(t.feito_em):'sem ✓')+'</span> '+nomeTar(t.local,t.coluna," · ",COL_CURTA)+((ed&&!quem)||t.pessoa!==quem?' · <i>'+t.pessoa+'</i>':'')+'</li>').join("")+'</ul></details>'; }); }
   else h+='<p class="hf-nota">Nenhuma tarefa com nome neste período.</p>';
   if(antes) h+='<p class="hf-nota">O ✓ só existe desde 23/12/2026. Os dias antes disso não entram na conta.</p>';
   if(fut) h+='<p class="hf-nota">'+fut+' tarefa(s) de dias que ainda não chegaram não entram na conta.</p>';
@@ -3796,7 +3799,7 @@ function desenharMinhasHojeTar(){ const sec=document.getElementById("vTarefas");
   if(!ks.length) h+="<div class='tm-vazio'>"+(folga?"Hoje é sua folga. Você não tem tarefas.":"Você não tem tarefas hoje. Se achar que falta alguma, fale com a coordenação.")+"</div>";
   else { const feitas=ks.filter(k=>tarefasFeito[k]).length; h+="<div class='tm-instr'>Ao terminar cada uma, toque em <b>✓ Feito</b>. "+feitas+" de "+ks.length+" feitas.</div>";
     h+=ks.map(k=>{ const q=k.split("|"), f=!!tarefasFeito[k], v=tarefasSemana[k], ap=ehApoio(v), pm=!f&&!ap&&podeMarcar(k);
-      return "<div class='tm-lin"+(f?" ok":"")+"'><div><b>"+esc(nomeLocal(q[1]))+"</b> · "+esc(NOME_COL[q[2]]||q[2])+(v!==eu?" <small>("+esc(v)+")</small>":"")+"</div>"+(f?"<span class='tm-st ok'>✓ Feito</span>":pm?"<button class='btn cheio tm-bt' onclick=\"marcarFeito('"+k.replace(/'/g,"\\'")+"')\">✓ Feito</button>":"<span class='tm-st'>"+(chegouHoje(eu)?"Ainda não liberado":"Toque em Cheguei primeiro")+"</span>")+"</div>"; }).join(""); }
+      return "<div class='tm-lin"+(f?" ok":"")+"'><div><b>"+esc(nomeTar(q[1],q[2]," · "))+"</b>"+(v!==eu?" <small>("+esc(v)+")</small>":"")+"</div>"+(f?"<span class='tm-st ok'>✓ Feito</span>":pm?"<button class='btn cheio tm-bt' onclick=\"marcarFeito('"+k.replace(/'/g,"\\'")+"')\">✓ Feito</button>":"<span class='tm-st'>"+(chegouHoje(eu)?"Ainda não liberado":"Toque em Cheguei primeiro")+"</span>")+"</div>"; }).join(""); }
   h+="<div class='tm-dica'>Abaixo está a divisão da equipe inteira.</div>"; bx.innerHTML=h; }
 // Item 9: filtro "Só as minhas", busca e grupos que abrem e fecham
 let tarFiltro=localStorage.getItem("testeAP_tarFiltro")||"todas", tarBusca="";
@@ -4087,7 +4090,7 @@ const enviarTrocaTar_B4=enviarTrocaTar; enviarTrocaTar=async function(k){ const 
     if(t) avisoDesfazer("Pedido enviado para "+com+".",()=>cancelarTrocaTar(t.id)); } };
 // ✓ marcado: Desfazer na hora
 const marcarFeito_B4=marcarFeito; marcarFeito=async function(k){ const antes=!!tarefasFeito[k]; const r=await marcarFeito_B4.apply(this,arguments);
-  if(!antes&&tarefasFeito[k]){ const q=k.split("|"); avisoDesfazer("✓ "+nomeLocal(q[1])+" – "+(NOME_COL[q[2]]||q[2])+" marcada como feita.",()=>marcarFeito(k)); } return r; };
+  if(!antes&&tarefasFeito[k]){ const q=k.split("|"); avisoDesfazer("✓ "+nomeTar(q[1],q[2])+" marcada como feita.",()=>marcarFeito(k)); } return r; };
 (function(){ const st=document.createElement("style"); st.textContent=
  "#toastAcao{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1f2a44;color:#fff;padding:6px 8px 6px 16px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);z-index:61;font-size:15px;display:flex;align-items:center;gap:6px;max-width:92vw}"
 +"#toastAcao .lnk{color:#ffd76a;font-weight:800;text-decoration:none;padding:0 10px}#toastAcao .x{background:none;border:0;color:#cfd6e6;font-size:16px;min-width:44px;min-height:44px;cursor:pointer}"
@@ -4316,7 +4319,7 @@ function desenharPainelVivo(){
   if(aus.length) h+="<div class='pv-aus'>Ausente hoje: "+esc(aus.join(", "))+"</div>";
   h+=trab.map(p=>{ const c=celDiaAU(p.nome,dHoje), st=(typeof statusPresenca==="function"?statusPresenca(p.nome):null)||{cls:"",txt:""}, iv=(typeof intAberto==="function")?intAberto(p.nome):null;
     const L=ks.filter(k=>tarefasSemana[k]===p.nome), F=L.filter(k=>tarefasFeito[k]), P=L.filter(k=>!tarefasFeito[k]);
-    const lst=a=>a.map(k=>{ const q=k.split("|"); return esc(nomeLocal(q[1]))+" "+esc(COL_CURTA[q[2]]||q[2]); }).join(", ");
+    const lst=a=>a.map(k=>{ const q=k.split("|"); return esc(nomeTar(q[1],q[2]," ",COL_CURTA)); }).join(", ");
     return "<div class='pv-p'><div class='pv-p1'><b>"+esc(p.nome)+"</b><span>"+esc(linhaHorario(c))+(c.s?" · "+esc(c.s):"")+"</span></div>"
       +"<div class='pv-p2'><span class='pv-st "+(st.cls||"")+"'>"+esc(st.txt||"")+"</span>"+(iv?"<span class='pv-iv'>Em intervalo até "+hmDe(iv.fim_previsto)+"</span>":"")+(L.length?"<span class='pv-n'>"+F.length+"/"+L.length+" tarefas</span>":"<span class='pv-n'>sem tarefas</span>")+"</div>"
       +(P.length?"<small class='pv-falta'>Falta: "+lst(P)+"</small>":"")+(F.length?"<small class='pv-feito'>Feito: "+lst(F)+"</small>":"")+"</div>"; }).join("")||"<p class='pv-vazio'>Ninguém em turno hoje.</p>";
@@ -4369,11 +4372,11 @@ async function espacoConfig(){ const f=document.getElementById("fechEspaco"); if
 const desenharFechamento_RV=desenharFechamento; desenharFechamento=async function(){ const r=await desenharFechamento_RV.apply(this,arguments); const f=document.getElementById("fechEspaco"); if(f) f.remove(); return r; };
 const desenhar_RV=desenhar; desenhar=function(){ desenhar_RV.apply(this,arguments); try{ juntarConta(); }catch(e){} try{ juntarEventos(); }catch(e){ console.error(e); } try{ espacoConfig(); }catch(e){} };
 const verAba_RV=verAba; verAba=function(){ const r=verAba_RV.apply(this,arguments); try{ juntarConta(); espacoConfig(); }catch(e){} return r; };
-// 9) Minhas Tarefas: marcar só pelo botão "✓ Fiz" (a planilha só mostra o que foi feito)
+// 9) Minhas Tarefas: cada tarefa pendente tem o próprio botão "✓ Fiz", em qualquer ordem (27/12, Luiz)
 const desenharPlanilha_RV=desenharPlanilha; desenharPlanilha=function(){ const r=desenharPlanilha_RV.apply(this,arguments);
-  try{ document.querySelectorAll("#mtPlan table.mt-tab button.mt-ok").forEach(b=>{ const sp=document.createElement("span"); const on=b.classList.contains("on"); sp.className=on?"mt-ok trav on":"rv-falta"; sp.textContent=on?"✓":"falta"; b.replaceWith(sp); });
+  try{ document.querySelectorAll("#mtPlan table.mt-tab button.mt-ok").forEach(b=>{ if(!b.classList.contains("on")){ b.textContent="✓ Fiz"; b.classList.add("rv-fiz","rv-cel"); return; } const sp=document.createElement("span"); sp.className="mt-ok trav on"; sp.textContent="✓"; b.replaceWith(sp); });
     const pb=document.querySelector("#mtPlan .mt-prox button.mt-ok"); if(pb){ pb.textContent="✓ Fiz"; pb.classList.add("rv-fiz"); pb.setAttribute("aria-label","Marcar que fiz"); } }catch(e){ console.error(e); } return r; };
-(function(){ const st=document.createElement("style"); st.textContent="#painelVivo .rv-dentro .bloco.aus{border:0;box-shadow:none;padding:8px 0 0;margin:8px 0 0;border-top:1px solid #eef0f5;border-radius:0;background:transparent}#painelVivo .pv-p2 .lnk{min-height:44px}#mtPlan .mt-ok.rv-fiz{width:auto;min-width:72px;padding:0 12px;border-radius:999px;background:#16a34a;color:#fff;font:700 14px Nunito,system-ui,sans-serif}#mtPlan table .rv-falta{font-size:13px;color:#9aa3b5}#mtPlan table .mt-ok.trav:not(.on){border:0;background:transparent}.cfg-esp{font-size:13px;color:#4b5563}#rvEv .sub,#hojeConteudo .rv-sem{margin-top:8px}"; document.head.appendChild(st); })();
+(function(){ const st=document.createElement("style"); st.textContent="#painelVivo .rv-dentro .bloco.aus{border:0;box-shadow:none;padding:8px 0 0;margin:8px 0 0;border-top:1px solid #eef0f5;border-radius:0;background:transparent}#painelVivo .pv-p2 .lnk{min-height:44px}#mtPlan .mt-ok.rv-fiz{width:auto;min-width:72px;padding:0 12px;border-radius:999px;background:#16a34a;color:#fff;font:700 14px Nunito,system-ui,sans-serif}#mtPlan .mt-ok.rv-fiz.rv-cel{min-width:62px;padding:0 6px;border:1.5px solid #2e7d4f;background:#eaf6ee;color:#2e7d4f}#mtPlan table .mt-ok.trav:not(.on){border:0;background:transparent}.cfg-esp{font-size:13px;color:#4b5563}#rvEv .sub,#hojeConteudo .rv-sem{margin-top:8px}"; document.head.appendChild(st); })();
 // ===== Layout Essencial (25/12, Hugo escolheu a opção A): fundo branco, linhas finas, uma informação por vez. Só aparência e textos: nenhuma regra muda aqui =====
 // Qual visual aparece: "A" (Essencial) ou "C" (Quadro AP, escolhido pelo Hugo). Para trocar, mude só esta letra. Para espiar o outro: ?visual=A ou ?visual=C no endereço.
 const VISUAL_PADRAO="C";
@@ -4496,7 +4499,7 @@ function leAgir(){ if(!entrou||!meuEmail) return []; const L=[], eu=meuNomeEscal
   if(sinoPendCiente()) add(ICO.sino,"Falta o seu Ciente","A escala desta semana mudou.","Conferir",()=>verAba("hoje"));
   if(ed&&!souGestor) pedEsc.filter(p=>p.estado==="pendente").forEach(p=>add(ICO.cad,"Mudança na escala para aprovar",p.nome+", semana de "+dmBR(p.semana)+".","Ver",()=>leIrPara("hoje",".ped-esc")));
   if(ed) ausLista.filter(a=>a.estado==="pendente").forEach(a=>add(ICO.pes,"Ausência para confirmar",a.nome+", em "+dmBR(a.dia)+".","Responder",()=>leIrPara("hoje","#painelVivo .tr-card")));
-  trocasTar.forEach(t=>{ const o=nomeLocal(t.local)+", "+(NOME_COL[t.coluna]||t.coluna)+", em "+dmBR(t.dia)+"."; if(t.dia<hojeBelem()) return; if(eu&&t.colega===eu&&t.estado==="colega") add(ICO.ok,t.pedinte+" pediu uma troca de tarefa",o,"Responder",()=>leIrPara("hoje","#trocasTarHoje")); else if(ed&&t.estado==="chefia") add(ICO.ok,"Troca de tarefa para aprovar",t.pedinte+" para "+t.colega+": "+o,"Responder",()=>leIrPara("hoje","#trocasTarHoje")); });
+  trocasTar.forEach(t=>{ const o=nomeTar(t.local,t.coluna,", ")+", em "+dmBR(t.dia)+"."; if(t.dia<hojeBelem()) return; if(eu&&t.colega===eu&&t.estado==="colega") add(ICO.ok,t.pedinte+" pediu uma troca de tarefa",o,"Responder",()=>leIrPara("hoje","#trocasTarHoje")); else if(ed&&t.estado==="chefia") add(ICO.ok,"Troca de tarefa para aprovar",t.pedinte+" para "+t.colega+": "+o,"Responder",()=>leIrPara("hoje","#trocasTarHoje")); });
   (lePendFech()||[]).filter(x=>podeFech(x.k)).forEach(x=>add(ICO.cad,"Fechamento de "+leDiaCurto(dDe(x.k))+"/"+x.k.slice(5,7)+" pendente",x.resp===eu?"É seu.":"Responsável: "+(x.resp||"não definido na escala")+".","Enviar",async()=>{ verAba("fechamento"); if(fechAlvo!==x.k) await leEnviarPend(x.k); }));
   for(let n=165;n<relAtual();n++){ const x=n; if(relEm&&!relFeitos[x]&&podeMarcarRel(x)) add(LE_IC.leRel,"Relatório nº "+x+" pendente",(relResp(x)===eu?"É seu":"Responsável: "+relResp(x))+" ("+sem(x)+").","Marcar feito",()=>marcarRel(x,true)); }
   if(ed&&iso(inicio)===iso(segunda(new Date()))&&divisaoPendente()) add(ICO.ok,"Divisão de tarefas para autorizar",divisaoPendente()==="mudou"?"A escala desta semana mudou depois da última autorização.":"A equipe só vê as tarefas desta semana depois disso.","Abrir",()=>{ leAuto=true; leIrPara("tarefas","#divAuto"); });

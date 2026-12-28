@@ -1522,7 +1522,9 @@ const IC={rel:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="
 function iniciais(n){ n=(n||"").trim(); if(!n) return "··"; const p=n.split(/[\s@.]+/).filter(Boolean); return (p.length>1&&n.indexOf("@")<0?p[0][0]+p[1][0]:n.slice(0,2)).toUpperCase(); }
 function hBR(m){ m=((m%1440)+1440)%1440; const h=Math.floor(m/60), r=m%60; return (h===0?"00":String(h))+"h"+(r?String(r).padStart(2,"0"):""); }
 const SETOR_NOME={"PDV/CENT":"PDV / Centro","PDV/CENT/DEV.":"PDV / Centro / Dev.","PDV/CENT/DIREX":"PDV / Centro / Direx","REFEITÓRIO":"Refeitório","MAJESTIC":"Majestic","BUFF/PDV/CENT":"Buffet / PDV / Centro","SEDE SOCIAL":"Sede Social"};
-function nomeSetor(st){ return SETOR_NOME[st]||st||""; }
+function nomeSetor(st){ return SETOR_NOME[st]||setorClaro(st||""); }
+// setor escrito à mão na escala (ex.: PDV/CENTRAIS/REF): cada parte por extenso
+function setorClaro(t){ return String(t).replace(/(BUFF\/)?PDV\/CENT(?:RAIS)?((?:\/(?:DEV\.|(?:REF|DIREX)(?![A-Za-zÀ-ÿ])))*)/g,(m,b,r)=>(b?"Buffet / ":"")+"PDV / Centrais"+r.replace("/DEV."," / Devolução").replace("/REF"," / Refeitório").replace("/DIREX"," / Diretoria")); }
 function quemSouEu(){ const d=daEquipeNome(meuNome); if(d) return d.nome; if(papel==="editor"){ const q=localStorage.getItem("escalaAP_quem"); if(q&&daEquipeNome(q)) return q; } return ""; }
 function proximoTurno(nome){
   const agora=new Date(), m=agora.getHours()*60+agora.getMinutes(), hoje0=new Date(agora); hoje0.setHours(12,0,0,0);
@@ -3854,8 +3856,7 @@ const sair_A2=sair; sair=async function(){ const fila=filaNet().length; if(!fila
   Object.keys(localStorage).filter(k=>k.indexOf("escalaAP")===0&&k!=="escalaAP_email").forEach(k=>localStorage.removeItem(k)); };
 // Só "PDV" fica como sigla na tela; o resto por extenso (o banco continua igual)
 SETOR_NOME["PDV/CENT"]="PDV / Centrais"; SETOR_NOME["PDV/CENT/DEV."]="PDV / Centrais / Dev."; SETOR_NOME["PDV/CENT/DIREX"]="PDV / Centrais / Direx"; SETOR_NOME["BUFF/PDV/CENT"]="Buffet / PDV / Centrais";
-function semSiglas(t){ return String(t)
-  .replace(/BUFF\/PDV\/CENT/g,"Buffet / PDV / Centrais").replace(/PDV\/CENT\/DIREX/g,"PDV / Centrais / Direx").replace(/PDV\/CENT\/DEV\./g,"PDV / Centrais / Dev.").replace(/PDV\/CENT/g,"PDV / Centrais")
+function semSiglas(t){ return setorClaro(t)
   .replace(/PONTO DE VENDA/g,"PDV").replace(/Ponto de Venda/g,"PDV").replace(/\bBUFF\b/g,"Buffet")
   .replace(/\bDSR ?([12])\b/g,"DSR$1")
   .replace(/DSR([12]) · folga da semana/g,"DSR$1 (folga)"); }

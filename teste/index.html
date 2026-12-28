@@ -1664,7 +1664,7 @@ function desenharDivAuto(){
   const k=iso(inicio), sig=assinaturaEscala(), aut=ultimaAutorizacao();
   if(!autoPrev||autoPrev.chave!==k+sig) autoPrev=Object.assign(gerarDivisao(autoSemente),{chave:k+sig});
   let h="<h3>Divisão Automática de Tarefas</h3><p class='da-exp'>O site divide os locais pelos horários da escala: só quem está no clube na hora do local, sem quem está no refeitório, e equilibrando entre as pessoas. O que já foi marcado à mão não muda. A equipe só vê depois de você autorizar.</p>";
-  if(aut){ const q=new Date(aut.quando).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  if(aut&&!(aut.depois.base&&aut.depois.assinatura===sig)){ const q=new Date(aut.quando).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
     h+=aut.depois.assinatura===sig?"<div class='da-ok'>✓ Autorizada por <b>"+esc(nomeDe(aut.por))+"</b> em "+q+".</div>":"<div class='da-alerta'>A escala mudou depois da autorização de "+esc(nomeDe(aut.por))+" ("+q+"). Confira a prévia e autorize de novo.</div>"; }
   const dias={}; Object.keys(autoPrev.t).forEach(x=>{ const q=x.split("|"); (dias[q[0]]=dias[q[0]]||{})[q[1]]=autoPrev.t[x]; });
   autoPrev.sem.forEach(x=>{ (dias[x.dia]=dias[x.dia]||{})[x.l]=null; });
@@ -1749,7 +1749,7 @@ desenharCiente=function(){
 };
 desenharHistorico=function(){
   const el=document.getElementById("historicoPainel"); if(!el) return;
-  const k=iso(inicio), L=historicoSemana.filter(x=>x.semana===k).map(x=>({q:x.quando,h:x}));
+  const k=iso(inicio), L=historicoSemana.filter(x=>x.semana===k&&!(x.depois&&x.depois.base)).map(x=>({q:x.quando,h:x}));
   (cientes[k]||[]).forEach(c=>L.push({q:c.quando,c:c}));
   L.sort((a,b)=>a.q<b.q?1:-1);
   const tit="<h3>Histórico de Mudanças · "+textoSemana()+"</h3>";
@@ -1830,7 +1830,7 @@ avisarFechamento=function(f){ if(localStorage.getItem(AV_CHAVE)==="nao"){ mostra
 const desenharAntesAv=desenhar;
 desenhar=function(){ desenharAntesAv(); desenharCfgAvisos(false); };
 // ===== Correção 5 (23/12 tarde): fechamento confiável =====
-let fechAlvo=null; const FECH_INICIO="2026-12-23"; // antes disso o fechamento ainda não existia no site
+let fechAlvo=null; const FECH_INICIO="2026-12-29"; // antes disso o fechamento ainda não existia no site
 function dDe(k){ const p=k.split("-").map(Number); return new Date(p[0],p[1]-1,p[2],12); }
 function infoDiaFech(k){ // {fechado:true} | {sem:true} (sem escala) | {resp,sai,folga:Set}
   const d=dDe(k), seg=segunda(d); if(!localStorage.getItem(chave(seg))) return {sem:true};
@@ -2075,7 +2075,7 @@ async function carregarSino(forcar){
   if(soSalvo||!meuEmail) return; if(!forcar&&Date.now()-sinoCarregadoEm<60000) return; sinoCarregadoEm=Date.now();
   const L=[], desde=new Date(Date.now()-14*864e5).toISOString();
   try{ const r=await sb.from("historico").select("id,semana,depois,descricao,por,quando").gte("quando",desde).order("quando",{ascending:false}).limit(40);
-    if(!r.error) r.data.forEach(x=>{ const t=(x.depois&&x.depois.tipo)||""; if(x.por===meuEmail) return;
+    if(!r.error) r.data.forEach(x=>{ const t=(x.depois&&x.depois.tipo)||""; if(x.por===meuEmail||(x.depois&&x.depois.base)) return;
       if(t==="tarefas") L.push({q:x.quando,ic:ICO.ok,tx:"A divisão de tarefas de "+dmSemana(x.semana)+" foi liberada.",ir:"tarefas",sem:x.semana});
       else if(t==="senha_liberada"||t==="equipe"){ if(papel==="editor") L.push({q:x.quando,ic:ICO.pes,tx:(x.descricao||"").split(NL)[0],ir:"config"}); }
       else if(t!=="exportacao"&&t!=="relatorio") L.push({q:x.quando,ic:ICO.cal,tx:"A escala de "+dmSemana(x.semana)+" mudou: "+emPt(x.descricao).split(NL).slice(0,2).join(" / "),ir:"semana",sem:x.semana}); });

@@ -815,7 +815,7 @@ function desenharExtras(){
   else {
     const m=agora.getHours()*60+agora.getMinutes();
     const trab=EQUIPE.filter(p=>trabalha(s.pessoas[p.nome][i])).sort((a,b)=>min(s.pessoas[a.nome][i].h)-min(s.pessoas[b.nome][i].h));
-    const fol=EQUIPE.filter(p=>!trabalha(s.pessoas[p.nome][i]));
+    const fol=EQUIPE.filter(p=>!trabalha(s.pessoas[p.nome][i])&&!jaSaiu(p.nome,hojeIso(),s.pessoas[p.nome][i]));
     // quem ainda está no turno que começou ontem (tarde/evento passa da meia-noite)
     h+='<div class="sub">Trabalhando Hoje <span>'+trab.length+(trab.length===1?" pessoa":" pessoas")+'</span></div>';
     h+=trab.length?'<div class="pessoas">'+trab.map(p=>{ const c=s.pessoas[p.nome][i], e=min(c.h), sa=c.x?e+JORNADA:saidaRel(c);
@@ -3254,6 +3254,8 @@ let chegadasHoje=[], ausLista=[], extrasEm=0;
 const hojeIso=()=>hojeBelem(); // até 4h da manhã conta como a noite anterior
 const artNutri=n=>(n==="Luiz"||n==="Danilo")?"o nutricionista":"a nutricionista";
 function celDiaAU(nome,d){ const s=carregar(segunda(d)); return (s.pessoas[nome]||[])[idxDia(d)]; }
+// quem saiu da equipe não aparece como folga nos dias depois da saída
+function jaSaiu(nome,k,c){ const t=EQUIPE_TODOS.find(x=>x.nome===nome); return !c&&!!t&&!!t.desativado_em&&new Date(t.desativado_em)<=dataDe(k); }
 function dataDe(isoD){ const p=isoD.split("-").map(Number); return new Date(p[0],p[1]-1,p[2],12); }
 function diaTemAusente(isoD){ const d=dataDe(isoD); return EQUIPE.some(p=>celDiaAU(p.nome,d)==="AUSENTE"); }
 // --- textos da célula ---
@@ -4606,7 +4608,7 @@ function leQuadro(){ if(VISUAL!=="C") return; const cs=document.getElementById("
   const hora=c=>{ if(c.x) return esc(leEvNome(c.x)); const h=horClaro(c).h.split(/[–·]| às /), sai=h[h.length-1].trim(); return hBR(min(c.h))+(h.length>1?" às "+sai:""); };
   const linha=(t,l)=>l.length?"<p>"+t+": "+l.map(esc).join(", ")+"</p>":"";
   q.innerHTML=DIAS.map((d,i)=>{ const dt=new Date(inicio); dt.setDate(dt.getDate()+i); const k=iso(dt), g={manha:[],tarde:[],evento:[]}, folga=[], ausente=[], semHora=[];
-    EQUIPE.forEach(p=>{ const c=(s.pessoas[p.nome]||[])[i]; if(trabalha(c)) g[leTipo(c)].push([p.nome,c]); else (c==="DSR"||c==="FERIADO"?folga:c==="AUSENTE"?ausente:semHora).push(p.nome); });
+    EQUIPE.forEach(p=>{ const c=(s.pessoas[p.nome]||[])[i]; if(trabalha(c)) g[leTipo(c)].push([p.nome,c]); else if(!jaSaiu(p.nome,k,c)) (c==="DSR"||c==="FERIADO"?folga:c==="AUSENTE"?ausente:semHora).push(p.nome); });
     const turno=(t,n)=>g[t].length?"<div class='ls-turno'><i class='tp-"+t+"'>"+n+"</i><div>"+g[t].sort((a,b)=>min(a[1].h)-min(b[1].h)).map(x=>"<span"+(x[0]===eu?" class='eu'":"")+"><em>"+esc(x[0])+"</em><b>"+hora(x[1])+"</b></span>").join("")+"</div></div>":"";
     return "<section class='"+(k===hj?"hj":k<hj?"pas":"")+"' onclick='irDia("+i+");leVerDia()'><button aria-label='Ver "+d+"'>"+["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"][i]+"<small>"+dmBR(k)+"</small>"+(k===hj?"<small class='hj'>hoje</small>":"")+"</button><div class='ls-dia'>"
       +(s.fechado[i]?"<p>Clube fechado: "+esc(s.fechado[i])+"</p>":turno("manha","Manhã")+turno("tarde","Tarde")+turno("evento","Evento")+linha("Folga",folga)+linha("Ausente",ausente)+linha("Sem horário",semHora))+"</div></section>"; }).join("")+"<p>Toque num dia para ver o intervalo e o setor.</p>"; }

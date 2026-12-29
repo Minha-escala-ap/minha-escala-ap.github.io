@@ -1080,8 +1080,10 @@ function mostrarAvisoOffline(){
   el.innerHTML=(semNet||navigator.onLine===false?"<b>Sem internet.</b> Mostrando a escala salva neste aparelho (atualizada em "+quandoBR(localStorage.getItem("escalaAP_baixadoEm"))+").":"Enviando mudanças…")+(n?" "+n+(n>1?" mudanças feitas aqui serão enviadas":" mudança feita aqui será enviada")+" quando a internet voltar.":"");
   el.style.display="block";
 }
+// O banco recusou por falta de permissão (com a pessoa logada): tentar de novo não adianta
+async function semPermissaoNet(e){ if(!e||e.code!=="42501") return false; try{ const r=await sb.auth.getSession(); return !!(r.data&&r.data.session); }catch(x){ return false; } }
 async function enviarPendentes(){
-  let L=filaNet(); if(!L.length||!entrou) return; const resto=[], conflitos=[];
+  let L=filaNet(); if(!L.length||!entrou) return; const resto=[], conflitos=[], recusadas=[];
   for(const x of L){
     try{
       if(x.t==="escala"){
@@ -1091,7 +1093,7 @@ async function enviarPendentes(){
         if(r.error){ resto.push(x); continue; }
         if(r.data&&r.data.quando&&new Date(r.data.quando)>new Date(x.quando)) continue; // alguém mudou depois: vale o mais novo
         const u=x.pessoa?await sb.from("tarefas").upsert({dia:x.dia,local:x.local,coluna:x.coluna,pessoa:x.pessoa,por:meuEmail,quando:x.quando}):await sb.from("tarefas").delete().match({dia:x.dia,local:x.local,coluna:x.coluna});
-        if(u.error) resto.push(x);
+        if(await semPermissaoNet(u.error)) recusadas.push(x.local+" – "+x.coluna+" ("+x.dia.split("-").reverse().slice(0,2).join("/")+")"); else if(u.error) resto.push(x);
       } else if(x.t==="ciente"){
         const u=await sb.from("cientes").upsert({semana:x.semana,email:meuEmail,quando:x.quando}); if(u.error) resto.push(x);
       } else if(x.t==="historico"){
@@ -1101,6 +1103,7 @@ async function enviarPendentes(){
   }
   { const env=L.filter(x=>resto.indexOf(x)<0).map(x=>JSON.stringify(x)); guardarPendentes(filaNet().filter(x=>env.indexOf(JSON.stringify(x))<0)); }
   if(conflitos.length) avisoConflito="Enquanto você estava sem internet, outra pessoa mudou a escala da semana de "+conflitos.join(", ")+". Para não apagar a mudança dela, a sua não foi enviada. Confira a escala e refaça o que for preciso.";
+  else if(recusadas.length) avisoConflito="Esta mudança de tarefa não foi aceita, porque só a coordenação muda o quadro: "+esc(recusadas.join(", "))+". A tela já mostra o que está valendo.";
 }
 async function voltouInternet(){
   if(!entrou) return;
@@ -1323,6 +1326,7 @@ async function salvarTarefa(dia,local,coluna,pessoa){
   const quando=new Date().toISOString();
   let r={error:{message:"sem internet"}};
   if(navigator.onLine!==false){ try{ r=pessoa?await sb.from("tarefas").upsert({dia:dia,local:local,coluna:coluna,pessoa:pessoa,por:meuEmail,quando:quando}):await sb.from("tarefas").delete().match({dia:dia,local:local,coluna:coluna}); }catch(e){} }
+  if(await semPermissaoNet(r.error)){ await carregarTarefas(); st.textContent="Não foi salvo: só a coordenação muda o quadro de tarefas."; desenharTarefas(); return; }
   if(pessoa) tarefasSemana[k]=pessoa; else delete tarefasSemana[k];
   localStorage.setItem("escalaAP_tar_"+iso(inicio),JSON.stringify(tarefasSemana));
   if(r.error){ porNaFila({t:"tarefa",dia:dia,local:local,coluna:coluna,pessoa:pessoa||"",quando:quando}); st.textContent="Sem internet: ficou guardado neste aparelho e será enviado quando a internet voltar."; desenharTarefas(); return; }

@@ -3085,7 +3085,9 @@ const DIA_AREAS=[["TÊNIS","PADARIA","DOCE","SALGADO","PRODUÇÃO"],
   ["TÊNIS","TOCTOC","PADARIA","DOCE","PARQUINHO","RESTÔ","SALGADO","CENTRAL","LARENA","BUFFET CENTRAL","BUFFET RESTÔ","BUFFET DOMINICAL"]];
 function eventosDia(dia){ try{ const s=carregar(inicio), i=diaSem(dia), ns=(s.eventosLista||[]).filter(e=>e.data===dia).map(e=>e.nome).filter(Boolean);
   return {nomes:ns,tem:ns.length>0}; }catch(e){ return {nomes:[],tem:false}; } }
-function linhaExiste(l,dia){ const i=diaSem(dia); if(l==="EVENTO") return eventosDia(dia).tem; return DIA_AREAS[i].indexOf(l)>=0; }
+// área que não acontece em uma data específica (Luiz, 29/12: sem Diretoria nesse dia)
+const SEM_AREA={"2026-12-29":["DIRETORIA"]};
+function linhaExiste(l,dia){ const i=diaSem(dia); if(l==="EVENTO") return eventosDia(dia).tem; if((SEM_AREA[dia]||[]).indexOf(l)>=0) return false; return DIA_AREAS[i].indexOf(l)>=0; }
 function colOk(l,c,dia){ if(dia&&!linhaExiste(l,dia)) return false; if(dia&&PRE_PREPARO[l]===diaSem(dia)) return c==="CHECK LIST"||c==="1ª TEMP"; const v=COL_LOCAL[l]; return !v||v.indexOf(c)>=0; }
 function kOk(k){ const q=k.split("|"); return colOk(q[1],q[2],q[0]); }
 let tarForaN=0;

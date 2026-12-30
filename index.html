@@ -1838,10 +1838,14 @@ desenhar=function(){ desenharAntesAv(); desenharCfgAvisos(false); };
 // ===== Correção 5 (23/12 tarde): fechamento confiável =====
 let fechAlvo=null; const FECH_INICIO="2026-12-29"; // antes disso o fechamento ainda não existia no site
 function dDe(k){ const p=k.split("-").map(Number); return new Date(p[0],p[1]-1,p[2],12); }
+// dias em que não há Fechamento, mesmo com a equipe trabalhando; só vale a partir do próprio dia
+const SEM_FECH=["2026-12-31"];
+function semFech(k){ return SEM_FECH.indexOf(k)>=0&&k<=hojeBelem(); }
 function infoDiaFech(k){ // {fechado:true} | {sem:true} (sem escala) | {resp,sai,folga:Set}
   const d=dDe(k), seg=segunda(d); if(!localStorage.getItem(chave(seg))) return {sem:true};
   const s=carregar(seg), i=idxDia(d), esp=DIAS_ESPECIAIS[k]||{};
   if(s.fechado[i]||esp.semServico) return {fechado:true};
+  if(semFech(k)) return {fechado:true,semFech:true};
   let resp=null, sai=-1; const folga=new Set();
   EQUIPE.forEach(e=>{ const c=s.pessoas[e.nome][i]; if(!trabalha(c)){ folga.add(e.nome); return; } if(c.x||foraDaDivisao(c)) return; const sa=saidaRel(c); if(sa>sai){ sai=sa; resp=e.nome; } });
   return {resp:resp,sai:sai,folga:folga};
@@ -1878,16 +1882,16 @@ desenharFechamento=async function(){
   await desenharFechamentoAntesC5(); if(aba!=="fechamento"&&!document.getElementById("fechCal")) return;
   const hoje=hojeBelem(), inf=infoDiaFech(hoje), eu=quemSouEu(), fh=document.getElementById("fechHoje"), feito=fechLista.some(f=>f.data===hoje);
   if(fh){ let ex="";
-    if(inf.fechado) ex="<br><small>Hoje o clube não tem serviço: não há fechamento para fazer.</small>";
+    if(inf.fechado) ex="<br><small>"+(inf.semFech?"Não há nada para enviar.":"Hoje o clube não tem serviço: não há fechamento para fazer.")+"</small>";
     else if(inf.resp) ex="<br><small>Responsável hoje: <b>"+esc(inf.resp)+"</b> (sai às "+hm2(inf.sai)+")"+(eu&&inf.folga&&inf.folga.has(eu)?". Você está de folga hoje, não precisa fazer nada.":"")+"</small>";
-    if(inf.fechado&&!feito){ fh.className="fech-hoje ok"; fh.innerHTML="Clube sem serviço hoje ("+dataBR(hoje)+")."+ex.replace("<br>","<br>"); }
+    if(inf.fechado&&!feito){ fh.className="fech-hoje ok"; fh.innerHTML=(inf.semFech?"Hoje não tem Fechamento (":"Clube sem serviço hoje (")+dataBR(hoje)+")."+ex.replace("<br>","<br>"); }
     else fh.innerHTML+=ex; }
   // calendário com estados
   const cal=document.getElementById("fechCal"); if(cal&&fechMes){ const feitos=new Set(fechLista.map(f=>f.data));
     [...cal.querySelectorAll("button")].forEach((bt,idx)=>{ const k=iso(new Date(fechMes.getFullYear(),fechMes.getMonth(),idx+1,12)), i2=infoDiaFech(k);
       if(k>hoje){ bt.classList.add("fut"); bt.disabled=true; bt.title="Ainda não chegou"; }
       else if(feitos.has(k)) bt.title="Feito";
-      else if(i2.fechado){ bt.classList.add("fch"); bt.title="Clube sem serviço"; }
+      else if(i2.fechado){ bt.classList.add("fch"); bt.title=i2.semFech?"Dia sem Fechamento":"Clube sem serviço"; }
       else if(!i2.sem&&k<hoje&&k>=FECH_INICIO){ bt.classList.add("pend"); bt.title="Ficou pendente"; } });
     if(!document.getElementById("fechLeg")) cal.insertAdjacentHTML("afterend","<div id='fechLeg' class='leg-fech'><span class='l-ok'>✓ Feito</span><span class='l-pend'>! Pendente</span><span class='l-hj'>Hoje</span><span class='l-fch'>Clube sem serviço</span><span class='l-fut'>Ainda não chegou</span></div>"); }
   arrumarFormFech();
@@ -4320,7 +4324,7 @@ function desenharPainelVivo(){
   const ks=Object.keys(tarefasSemana||{}).filter(k=>k.split("|")[0]===hoje&&!ehApoio(tarefasSemana[k]));
   const totF=ks.filter(k=>tarefasFeito[k]).length;
   let fech=""; try{ const inf=infoDiaFech(hoje), feito=(fechLista||[]).find(f=>f.data===hoje);
-    fech=feito?"✓ Fechamento enviado por "+esc(feito.nome||"")+" às "+horaDe(feito.registrado_em):(inf&&inf.resp?"Fechamento pendente · responsável: "+esc(inf.resp)+(inf.sai?" (sai às "+esc(typeof inf.sai==="number"?hm2(inf.sai):inf.sai)+")":""):(inf&&inf.fechado?"Clube fechado hoje":"")); }catch(e){}
+    fech=feito?"✓ Fechamento enviado por "+esc(feito.nome||"")+" às "+horaDe(feito.registrado_em):(inf&&inf.resp?"Fechamento pendente · responsável: "+esc(inf.resp)+(inf.sai?" (sai às "+esc(typeof inf.sai==="number"?hm2(inf.sai):inf.sai)+")":""):(inf&&inf.semFech?"Hoje não tem Fechamento":inf&&inf.fechado?"Clube fechado hoje":"")); }catch(e){}
   const aus=EQUIPE.filter(p=>celDiaAU(p.nome,dHoje)==="AUSENTE").map(p=>p.nome);
   let h="<div class='pv-cab'><h3>Painel da Equipe <small>ao vivo · "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})+"</small></h3>"
    +"<div class='pv-tot'><span><b>"+trab.length+"</b> em turno</span><span><b>"+(chegadasHoje||[]).length+"</b> chegaram</span><span><b>"+totF+"/"+ks.length+"</b> tarefas</span></div></div>";
@@ -4444,7 +4448,7 @@ function leArrumarHoje(){ const at=document.getElementById("atalhosHoje"), sec=d
   if(eu){ const ks=minhasHojeK(eu), f=ks.filter(k=>tarefasFeito[k]).length, p=ks.length-f;
     por("leTar","Minhas tarefas",!ks.length?"Nenhuma para hoje":!p?"Todas as "+ks.length+" feitas":(VISUAL==="C"?"Para fazer hoje":p+" para fazer hoje")+(f?", "+f+(f>1?" feitas":" feita"):""),"leIrTarefas()","",ks.length?p||"✓":VISUAL==="C"?"":0,p>0); }
   else por("leTar","Tarefas","Ver a divisão da equipe","verAba('tarefas')");
-  let fs="Ver os fechamentos", fn="", meuF=false; try{ const inf=infoDiaFech(hj), feito=(fechLista||[]).find(f=>f.data===hj); fs=feito?"O de hoje já foi enviado":inf.fechado?"Clube sem serviço hoje":!inf.resp?fs:inf.resp===eu?"Hoje é você quem envia, ao sair":"Hoje quem envia é "+esc(inf.resp); meuF=!feito&&!inf.fechado&&inf.resp===eu&&!!eu; if(feito) fn="✓"; else if(!inf.fechado&&inf.resp&&inf.sai) fn=hBR(typeof inf.sai==="number"?inf.sai:min(inf.sai)); }catch(e){}
+  let fs="Ver os fechamentos", fn="", meuF=false; try{ const inf=infoDiaFech(hj), feito=(fechLista||[]).find(f=>f.data===hj); fs=feito?"O de hoje já foi enviado":inf.semFech?"Hoje não tem Fechamento":inf.fechado?"Clube sem serviço hoje":!inf.resp?fs:inf.resp===eu?"Hoje é você quem envia, ao sair":"Hoje quem envia é "+esc(inf.resp); meuF=!feito&&!inf.fechado&&inf.resp===eu&&!!eu; if(feito) fn="✓"; else if(!inf.fechado&&inf.resp&&inf.sai) fn=hBR(typeof inf.sai==="number"?inf.sai:min(inf.sai)); }catch(e){}
   por("leFech","Fechamento",fs,"verAba('fechamento')","",fn,meuF);
   const rel=document.getElementById("relHoje"); if(rel){ const n=[...rel.querySelectorAll("b")].filter(b=>/^nº/.test(b.textContent)).map(b=>b.textContent), atr=rel.querySelector(".rel-atr"); rel.style.display="none";
     por("leRel",(n.length>1?"Relatórios ":"Relatório ")+n.join(" e "),atr?"É seu e está pendente":"É seu nesta semana","verAba('minha');setTimeout(()=>{ const b=document.getElementById('relBox'); if(b) b.scrollIntoView({behavior:'smooth'}); },300)","","",!!atr); }
@@ -4537,7 +4541,7 @@ function leAjIr(i){ filtrarAjuda(""); const g=document.getElementById("ajG"+i); 
 filtrarAjuda=function(q){ const d=ajudaDetalhes(); if(!d) return; leAjuda(); const inp=document.getElementById("ajBusca"); if(inp&&inp.value!==q) inp.value=q; const lm=x=>semAcento(String(x||"").toLowerCase()).trim(), t=lm(q), L=[...d.querySelectorAll(".aj-i")]; const ach=L.filter(x=>!t||lm(x.textContent).includes(t)), tit=ach.filter(x=>t&&lm(x.querySelector("summary").textContent).includes(t));
   L.forEach(x=>{ x.style.display=ach.includes(x)?"":"none"; x.open=!!t&&(tit.length?tit[0]===x:ach.length<3&&ach.includes(x)); }); d.querySelectorAll(".aj-g").forEach(g=>{ g.style.display=[...g.querySelectorAll(".aj-i")].some(x=>ach.includes(x))?"":"none"; }); const nd=document.getElementById("ajNada"); if(nd) nd.style.display=ach.length?"none":""; const an=d.querySelector(".aj-anc"); if(an) an.style.display=t?"none":""; };
 // Dia sem serviço: Tarefas e Fechamento não pedem nada; só mostram o que ficou pendente, com o responsável
-function leSemServ(k){ return !!(DIAS_ESPECIAIS[k]||{}).semServico||!!infoDiaFech(k).fechado; }
+function leSemServ(k){ return !!(DIAS_ESPECIAIS[k]||{}).semServico||(f=>!!f.fechado&&!f.semFech)(infoDiaFech(k)); }
 function leFechadoHoje(){ return leSemServ(hojeBelem()); }
 let lePF={dia:"",em:0,feitos:null};
 async function leCarregarPend(forcar){ const h=hojeBelem(); if(!sb||!entrou||soSalvo||(!forcar&&lePF.dia===h&&Date.now()-lePF.em<60000)) return; lePF.em=Date.now(); const a=dDe(h); a.setDate(a.getDate()-7);
@@ -4548,11 +4552,11 @@ function lePendLinha(t,resp,bt){ return "<div class='ss-lin'><div><b>"+t+"</b><s
 function leSemServHtml(tar){ const h=hojeBelem(), s=carregar(segunda(dDe(h))), mot=FERIADOS[h]||s.fechado[idxDia(dDe(h))]||"", pf=lePendFech();
   let L=(pf||[]).map(x=>lePendLinha("Fechamento de "+leDiaCurto(dDe(x.k))+"/"+x.k.slice(5,7),x.resp,tar?"<button class='lnk' onclick=\"verAba('fechamento')\">Abrir</button>":podeFech(x.k)?"<button class='btn linha' aria-expanded='"+(fechAlvo===x.k)+"' onclick=\"leEnviarPend('"+x.k+"')\">"+(fechAlvo===x.k?"Fechar":"Enviar")+"</button>":""));
   if(tar) for(let n=relAtual()-1;n>=165;n--) if(!relFeitos[n]) L.push(lePendLinha("Relatório nº "+n+" ("+relSem(n).txt+")",relResp(n),podeMarcarRel(n)?"<button class='btn linha' onclick='marcarRel("+n+",true)'>Marcar feito</button>":""));
-  return "<h3 class='ss-t'>Sem serviço hoje</h3><p class='ss-p'>"+(mot?esc(mot.charAt(0)+mot.slice(1).toLowerCase())+". ":"")+"Nada a fazer hoje.</p>"+(L.length?"<h4 class='ss-h'>Ficou pendente de antes</h4>"+L.join(""):"")+(pf?L.length?"":"<p class='ss-p'>Nenhuma pendência antiga.</p>":"<p class='ss-p'>"+(soSalvo||navigator.onLine===false?"Sem internet: não dá para conferir os fechamentos antigos agora.":"Conferindo os fechamentos antigos…")+"</p>"); }
-function leSemServico(){ const f=leFechadoHoje(), vt=document.getElementById("vTarefas"), vf=document.getElementById("vFechamento"); if(!f&&!document.querySelector(".le-ss")){ if(vt) vt.classList.toggle("dia-sem",leSemServ(isoDiaSem(inicio,diaTar||0))); return; }
-  vt.classList.toggle("dia-sem",leSemServ(isoDiaSem(inicio,diaTar||0))); vt.classList.toggle("hoje-sem",f); const jaTem=(fechLista||[]).some(x=>x.data===hojeBelem()); vf.classList.toggle("hoje-sem",f&&!jaTem); vf.classList.toggle("pend-aberta",!!fechAlvo);
-  [["leTarSem",document.getElementById("relatorioSemana"),true],["leFechSem",document.getElementById("diaTrabFech")||document.getElementById("fechHoje"),false]].forEach(([id,ref,tar])=>{ let b=document.getElementById(id); if(!f||(!tar&&jaTem)){ if(b) b.remove(); return; } if(!b){ ref.insertAdjacentHTML("beforebegin","<div id='"+id+"' class='le-ss'></div>"); b=document.getElementById(id); } const h=leSemServHtml(tar); if(b.dataset.h!==h){ b.dataset.h=h; b.innerHTML=h; } });
-  const h3=vf.querySelector(".fech-form h3"); if(h3) h3.textContent=f&&!jaTem&&fechAlvo?"Fechamento de "+leDiaCurto(dDe(fechAlvo))+"/"+fechAlvo.slice(5,7):"Registrar Fechamento"; const o=f&&fechAlvo&&document.querySelector("#fechAlvoBox option[value='']"); if(o) o.remove(); }
+  return "<h3 class='ss-t'>"+(!tar&&semFech(h)?"Hoje não tem Fechamento":"Sem serviço hoje")+"</h3><p class='ss-p'>"+(!tar&&semFech(h)?"":mot?esc(mot.charAt(0)+mot.slice(1).toLowerCase())+". ":"")+(!tar&&semFech(h)?"Não há nada para enviar.":"Nada a fazer hoje.")+"</p>"+(L.length?"<h4 class='ss-h'>Ficou pendente de antes</h4>"+L.join(""):"")+(pf?L.length?"":"<p class='ss-p'>Nenhuma pendência antiga.</p>":"<p class='ss-p'>"+(soSalvo||navigator.onLine===false?"Sem internet: não dá para conferir os fechamentos antigos agora.":"Conferindo os fechamentos antigos…")+"</p>"); }
+function leSemServico(){ const f=leFechadoHoje(), fF=f||semFech(hojeBelem()), vt=document.getElementById("vTarefas"), vf=document.getElementById("vFechamento"); if(!fF&&!document.querySelector(".le-ss")){ if(vt) vt.classList.toggle("dia-sem",leSemServ(isoDiaSem(inicio,diaTar||0))); return; }
+  vt.classList.toggle("dia-sem",leSemServ(isoDiaSem(inicio,diaTar||0))); vt.classList.toggle("hoje-sem",f); const jaTem=(fechLista||[]).some(x=>x.data===hojeBelem()); vf.classList.toggle("hoje-sem",fF&&!jaTem); vf.classList.toggle("pend-aberta",!!fechAlvo);
+  [["leTarSem",document.getElementById("relatorioSemana"),true],["leFechSem",document.getElementById("diaTrabFech")||document.getElementById("fechHoje"),false]].forEach(([id,ref,tar])=>{ let b=document.getElementById(id); if(!(tar?f:fF)||(!tar&&jaTem)){ if(b) b.remove(); return; } if(!b){ ref.insertAdjacentHTML("beforebegin","<div id='"+id+"' class='le-ss'></div>"); b=document.getElementById(id); } const h=leSemServHtml(tar); if(b.dataset.h!==h){ b.dataset.h=h; b.innerHTML=h; } });
+  const h3=vf.querySelector(".fech-form h3"); if(h3) h3.textContent=fF&&!jaTem&&fechAlvo?"Fechamento de "+leDiaCurto(dDe(fechAlvo))+"/"+fechAlvo.slice(5,7):"Registrar Fechamento"; const o=fF&&fechAlvo&&document.querySelector("#fechAlvoBox option[value='']"); if(o) o.remove(); }
 async function leEnviarPend(k){ if(fechAlvo===k){ fechAlvo=null; await desenharFechamento(); return; } if(!fechMes||iso(fechMes).slice(0,7)!==k.slice(0,7)){ const p=k.split("-"); fechMes=new Date(+p[0],+p[1]-1,1,12); await carregarFechamentos(); } fechAlvo=k; await desenharFechamento(); const fm=document.querySelector("#vFechamento .fech-form"); if(fm) fm.scrollIntoView({behavior:"smooth",block:"center"}); }
 // legenda do calendário: cada item é um dia em miniatura, igual ao desenhado
 const arrumarCalFech_LE=arrumarCalFech; arrumarCalFech=function(){ const r=arrumarCalFech_LE.apply(this,arguments); const cal=document.getElementById("fechCal"), leg=document.getElementById("fechLeg"); if(!cal||!leg) return r; const bs=[...cal.querySelectorAll("button")], tem=c=>bs.some(b=>b.classList.contains(c));

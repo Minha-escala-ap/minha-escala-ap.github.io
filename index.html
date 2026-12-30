@@ -4158,7 +4158,7 @@ const iniciais_B5=iniciais; iniciais=function(n){ const b=iniciais_B5.apply(this
 // 20: Réveillon com os dois horários, igual em todas as abas: clube abre às 19h, equipe às 18h
 const seloEspTxt_B5=seloEspTxt; seloEspTxt=function(k,s,i){ const t=seloEspTxt_B5.apply(this,arguments); const e=DIAS_ESPECIAIS[k]; if(!e||!e.desde) return t;
   const h=e.desde.replace(":00","h").replace(":","h"); let r=null; if(s){ r=EQUIPE.filter(p=>{ const c=(s.pessoas[p.nome]||[])[i]; return trabalha(c)&&c.x; }).map(p=>p.nome); }
-  return "Clube abre às "+h+(r&&r.length?" · Réveillon: equipe às 18h ("+r.join(" e ")+")":""); };
+  return "Clube abre às "+h+(r&&r.length?" · Réveillon: equipe às "+hBR(Math.min(...EQUIPE.map(p=>(s.pessoas[p.nome]||[])[i]).filter(c=>trabalha(c)&&c.x).map(c=>min(c.h))))+" ("+r.join(" e ")+")":""); };
 // 19: semana seguinte com faixa PRÉVIA (pode mudar) na tela, na impressão e no WhatsApp
 function semanaFutura(d){ return iso(segunda(d||inicio))>iso(segunda(dataDiaTrab())); }
 const FAIXA_PREVIA="PRÉVIA — esta semana ainda pode mudar. Confira de novo antes do dia.";
@@ -4945,6 +4945,50 @@ function desenharSup(){ let b=document.getElementById("supAt"); if(!soVe()||!ent
 ["desenhar","verAba"].forEach(n=>{ const f=window[n]; window[n]=function(){ const r=f.apply(this,arguments); try{ desenharSup(); carregarSup(); }catch(e){ console.error(e); } return r; }; });
 const leCarregarPend_SV=leCarregarPend; leCarregarPend=async function(){ const r=await leCarregarPend_SV.apply(this,arguments); desenharSup(); return r; };
 setInterval(async()=>{ if(!soVe()||!entrou||soSalvo||document.hidden) return; try{ await Promise.all([carregarTarefas(),carregarExtras(true)]); }catch(e){} carregarSup(true); },60000);
+// Dia especial: a tabela dia_especial só entrega o conteúdo no próprio dia (quem decide é o banco). Nesse dia, Hoje mostra o cartão, Tarefas mostra a divisão só para ler e as telas usam o horário do dia. A escala guardada não muda.
+let deD=null, deEm=0, deMsg="", deAba="";
+const DE_CACHE="escalaAP_diaEspecial";
+function deHoje(){ if(!entrou) return null; const h=hojeBelem(); if(!deD||deD.dia!==h){ deD=null; try{ const g=JSON.parse(localStorage.getItem(DE_CACHE)); if(g&&g.dia===h&&g.c) deD=g; }catch(e){} } return deD&&deD.c; }
+async function carregarDiaEsp(){ if(!entrou||soSalvo||!sb||Date.now()-deEm<50000) return; deEm=Date.now(); const h=hojeBelem();
+  try{ const r=await sb.from("dia_especial").select("conteudo").eq("dia",h).maybeSingle(); if(r.error) return; const antes=JSON.stringify(deHoje()), c=r.data&&r.data.conteudo||null;
+    deD=c?{dia:h,c:c}:null; if(c) localStorage.setItem(DE_CACHE,JSON.stringify(deD)); else localStorage.removeItem(DE_CACHE); if(antes!==JSON.stringify(c)&&!editando) desenhar(); }catch(e){} }
+function deQuem(){ return quemSouEu()||String(meuNome||"").trim().split(" ")[0]; }
+const carregar_DE=carregar; carregar=function(d){ const s=carregar_DE.apply(this,arguments); if(!leTela||editando) return s; const c=deHoje(); if(!c||!c.horas) return s; const h=dDe(hojeBelem()); if(iso(segunda(d))!==iso(segunda(h))) return s;
+  const i=idxDia(h); Object.keys(c.horas).forEach(n=>{ const v=s.pessoas[n]; if(v&&trabalha(v[i])) v[i]=Object.assign({},v[i],c.horas[n]); }); return s; };
+{ const f=zap; zap=function(){ leTela++; try{ return f.apply(this,arguments); } finally{ leTela--; } }; }
+function deMarcos(c){ const M=c.marcos||[]; if(!M.length) return ""; const b=agoraBelem(); let ag=b.getHours()*60+b.getMinutes(); if(b.getHours()<4) ag+=1440; const px=M.findIndex(m=>min(m.h)>ag), n=M.length-1; let pos=0;
+  if(px<0) pos=100; else if(px>0){ const a=min(M[px-1].h), z=min(M[px].h); pos=(px-1+(ag-a)/(z-a))/n*100; }
+  return "<div class='de-tr' aria-hidden='true'><i style='width:"+pos+"%'></i>"+M.map((m,i)=>"<s style='left:"+(i*100/n)+"%'></s>").join("")+(pos>0&&pos<100?"<u style='left:"+pos+"%'></u>":"")+"</div><div class='de-ms'>"+M.map((m,i)=>"<div"+(i===px?" class='ag'":"")+"><b>"+hBR(min(m.h))+"</b>"+esc(m.t)+"</div>").join("")+"</div>"; }
+function deCartao(c){ const p=(c.pessoas||{})[deQuem()]; return "<div class='card-turno de-ct'><div class='le-rot'>"+esc(c.titulo)+(p?" · "+esc(p.turno):"")+"</div><div class='de-gr"+((p?p.area:c.geral).length>12?" md":"")+"'>"+esc(p?p.area:c.geral)+"</div><div class='de-sb'>"+esc(p?p.sub:c.geralSub)+"</div>"+deMarcos(c)+"<button class='btn de-ver' onclick='deAbrir()'>Ver divisão de tarefas</button></div>"; }
+function deQuadro(c){ const q=c.quadro, eu=deQuem(), L=q.linhas, cel=n=>"<div class='m1"+(n===eu?" eu":"")+"'>"+esc(n)+"</div>", k=x=>"<div class='k'>"+esc(x.n)+(x.s?"<small>"+esc(x.s)+"</small>":"")+"</div>";
+  return "<div class='de-av'>"+esc(c.aviso)+"</div><h2>Quem está onde</h2><div class='de-qd'><div class='h k'>"+esc(q.titulo)+"</div><div class='h m'>Manhã</div><div class='h n'>Noite</div>"
+    +L.map((x,i)=>k(x)+cel(x.m)+(i?"":"<div class='n1' style='grid-row:span "+L.length+"'>"+q.noite.map(n=>"<span"+(n===eu?" class='eu'":"")+">"+esc(n)+"</span>").join("<span>e</span>")+"<small>"+esc(q.noiteTxt)+"</small></div>")).join("")+(q.fora||[]).map(x=>k(x)+cel(x.m)+"<div></div>").join("")+"</div>"; }
+function deDivisao(c){ const p=(c.pessoas||{})[deQuem()], abas=(p?[["minha","Minha"]]:[]).concat([["pessoa","Por pessoa"],["cozinha","Por cozinha"]]); if(!abas.some(a=>a[0]===deAba)) deAba=abas[0][0];
+  const kz=(t,p,s)=>"<div class='de-kz'><b>"+esc(t)+"</b><div>"+p+"</div>"+(s?"<small>"+esc(s)+"</small>":"")+"</div>"; let h="<h2>"+esc(c.titulo)+"</h2><div class='de-sg' role='group' aria-label='Ver a divisão'>"+abas.map(a=>"<button aria-pressed='"+(a[0]===deAba)+"' onclick=\"deAba='"+a[0]+"';desenharDiaEsp()\">"+a[1]+"</button>").join("")+"</div>";
+  if(deAba==="minha") h+="<div class='de-area'>"+esc(p.area)+"<small>"+esc(p.turno.charAt(0).toUpperCase()+p.turno.slice(1))+"</small></div>"+p.itens.map(x=>"<div class='de-dv'><b>"+esc(x[0])+"</b><div>"+esc(x[1])+(x[2]?"<small>"+esc(x[2])+"</small>":"")+"</div></div>").join("");
+  else if(deAba==="pessoa") h+=c.porPessoa.map(g=>"<h3>"+esc(g.g)+"</h3>"+g.l.map(x=>kz(x[0],esc(x[1]),x[2])).join("")).join("");
+  else h+=c.porCozinha.map(x=>kz(x[0],"Manhã: <b>"+esc(x[1])+"</b> · Noite: <b>"+esc(x[2])+"</b>",x[3])).join("");
+  return h+"<h3>Atenção de todos</h3><p>"+esc(c.atencao)+"</p>"; }
+function deAbrir(){ verAba("tarefas"); inicio=segunda(dDe(hojeBelem())); diaTar=idxDia(dDe(hojeBelem())); desenhar(); window.scrollTo(0,0); }
+function dePor(id,ref,onde,h){ let b=document.getElementById(id); if(!h||!ref){ if(b) b.remove(); return; } if(!b){ ref.insertAdjacentHTML(onde,"<div id='"+id+"' class='de-bx'></div>"); b=document.getElementById(id); } if(b.dataset.h!==h){ b.dataset.h=h; b.innerHTML=h; } }
+function desenharDiaEsp(){ const c=deHoje(), ho=document.getElementById("vHoje"), ta=document.getElementById("vTarefas"); if(!ho||!ta) return; ho.classList.toggle("de-on",!!c);
+  if(c&&aba==="hoje"){ const el=document.getElementById("cardTurno"), h=deCartao(c); if(el&&(!el.querySelector(".de-ct")||deMsg!==h)){ deMsg=h; el.innerHTML=h; }
+    const lt=document.querySelector("#leTar small"); if(lt&&/^Nenhuma/.test(lt.textContent)) lt.textContent="Ver a divisão de hoje"; }
+  dePor("deQuadro",document.getElementById("atalhosHoje"),"beforebegin",c&&aba==="hoje"?deQuadro(c):"");
+  const noDia=!!c&&aba==="tarefas"&&diaTarIso()===hojeBelem(); ta.classList.toggle("de-on",noDia); dePor("deDiv",document.getElementById("diasTar"),"afterend",noDia?deDivisao(c):""); }
+["desenhar","verAba","desenharCardTurno","leArrumarHoje","desenharTarefas"].forEach(n=>{ const f=window[n]; window[n]=function(){ const r=f.apply(this,arguments); try{ desenharDiaEsp(); if(n==="desenhar"||n==="verAba") carregarDiaEsp(); }catch(e){ console.error(e); } return r; }; });
+setInterval(()=>{ if(!entrou||document.hidden) return; carregarDiaEsp(); desenharDiaEsp(); },60000);
+{ const st=document.createElement("style"); st.textContent=`#vTarefas.de-on>:not(h2,.risco,.semana,#diasTar,#deDiv){display:none!important} #vHoje.de-on #hojeEvento,#vHoje.de-on #hojeEventoLista{display:none}
+.de-gr{font:800 42px/1.08 Raleway,sans-serif;font-feature-settings:"lnum";letter-spacing:-.8px;margin:3px 0 5px;color:#fff} .de-gr.md{font-size:30px} .de-sb{font-size:15.5px;color:#e6edf8}
+.de-tr{position:relative;height:6px;background:#ffffff40;border-radius:3px;margin:24px 5px 10px} .de-tr>*{position:absolute;top:0} .de-tr i{left:0;bottom:0;background:#fff;border-radius:3px} .de-tr s{top:-2px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px #00336b} .de-tr u{top:-6px;width:5px;height:18px;margin-left:-2px;border-radius:2px;background:#ff131d;box-shadow:0 0 0 3px #00336b}
+.de-ms{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;column-gap:12px;font-size:14px;line-height:1.25;color:#c9d9ee} .de-ms>div{text-align:center} .de-ms>:first-child{text-align:left} .de-ms>:last-child{text-align:right} .de-ms b{display:block;font:800 19px Raleway,sans-serif;font-feature-settings:"lnum"} .de-ms .ag{color:#fff} .de-ms .ag b{font-size:23px}
+#vHoje .btn.de-ver{display:block;width:100%;min-height:50px;margin:18px 0 14px;background:#fff;color:#00336b;border:0;font-size:16.5px;font-weight:800}
+.de-av{background:#fff3d6;color:#5b3d00;margin:10px 0 0;padding:13px 16px;border-radius:10px;font-size:15.5px;font-weight:700} .de-bx{color:#14213d} .de-bx h2{font:800 20px Raleway,sans-serif;margin:20px 0 10px} .de-bx h3{font:800 17px Raleway,sans-serif;border-bottom:2px solid #14213d;padding:0 0 7px;margin:22px 0 0} .de-bx p{font-size:15.5px;line-height:1.45;margin:10px 0 0}
+.de-qd{display:grid;grid-template-columns:1.18fr .8fr .8fr;font-size:15.5px;line-height:1.25;margin-bottom:22px} .de-qd>div{padding:11px 8px;border-top:1px solid #dfe5ef;display:flex;flex-direction:column;justify-content:center;min-height:50px;box-sizing:border-box;min-width:0} .de-qd>.k{padding-left:0;font-weight:700} .de-qd small{font-size:14px;font-weight:500;color:#55627a} .de-qd .h{min-height:0;border:0;padding:7px 8px;font-weight:800;font-size:14px;text-align:center;border-radius:6px 6px 0 0} .de-qd .h.k{text-align:left;padding-left:0} .de-qd .h.m{background:#d6e5fb;margin-right:4px} .de-qd .h.n{background:#00336b;color:#fff} .de-qd .m1{text-align:center;background:#f1f6fe;margin-right:4px} .de-qd .n1{text-align:center;background:#e4eaf4} .de-qd .n1 small{margin-top:6px} .de-qd .eu{color:#004fa3;font-weight:800} .de-qd .m1.eu{background:#d6e5fb}
+.de-sg{display:flex;background:#edf1f7;border-radius:10px;padding:4px;margin-bottom:14px} .de-sg button{flex:1;min-height:44px;border:0;background:none;border-radius:7px;font:700 14.5px Nunito,sans-serif;color:#46526a;cursor:pointer} .de-sg [aria-pressed=true]{background:#fff;color:#004fa3;font-weight:800;box-shadow:0 1px 3px #14213d2b}
+.de-area{font:800 21px/1.2 Raleway,sans-serif;border-bottom:2px solid #14213d;padding:4px 0 10px} .de-area small{display:block;font:500 15px Nunito,sans-serif;color:#46526a;margin-top:3px}
+.de-dv{display:grid;grid-template-columns:78px 1fr;border-bottom:1px solid #dfe5ef;padding:12px 0;font-size:16px;line-height:1.3} .de-dv>b{font:800 17px/1.25 Raleway,sans-serif;font-feature-settings:"lnum";color:#004fa3} .de-dv>div{font-weight:700} .de-bx .de-dv small,.de-kz small{display:block;font-size:14.5px;font-weight:500;color:#46526a;margin-top:2px;line-height:1.35}
+.de-kz{border-bottom:1px solid #dfe5ef;padding:13px 0;font-size:15.5px;line-height:1.35} .de-kz>b{font:800 18px Raleway,sans-serif}`; document.head.appendChild(st); }
 desenhar();
 </script>
 </body>

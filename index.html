@@ -4950,17 +4950,19 @@ function desenharSup(){ let b=document.getElementById("supAt"); if(!soVe()||!ent
 const leCarregarPend_SV=leCarregarPend; leCarregarPend=async function(){ const r=await leCarregarPend_SV.apply(this,arguments); desenharSup(); return r; };
 setInterval(async()=>{ if(!soVe()||!entrou||soSalvo||document.hidden) return; try{ await Promise.all([carregarTarefas(),carregarExtras(true)]); }catch(e){} carregarSup(true); },60000);
 // Dia especial: a tabela dia_especial só entrega o conteúdo no próprio dia (quem decide é o banco). Nesse dia, Hoje mostra o cartão, Tarefas mostra a divisão só para ler e as telas usam o horário do dia. A escala guardada não muda.
-let deD=null, deEm=0, deMsg="", deAba="";
+let deD=null, deEm=0, deVez="", deMsg="", deAba="";
 const DE_CACHE="escalaAP_diaEspecial";
-function deHoje(){ if(!entrou) return null; const h=hojeBelem(); if(!deD||deD.dia!==h){ deD=null; try{ const g=JSON.parse(localStorage.getItem(DE_CACHE)); if(g&&g.dia===h&&g.c) deD=g; }catch(e){} } return deD&&deD.c; }
-async function carregarDiaEsp(){ if(!entrou||soSalvo||!sb||Date.now()-deEm<50000) return; deEm=Date.now(); const h=hojeBelem();
-  try{ const r=await sb.from("dia_especial").select("conteudo").eq("dia",h).maybeSingle(); if(r.error) return; const antes=JSON.stringify(deHoje()), c=r.data&&r.data.conteudo||null;
-    deD=c?{dia:h,c:c}:null; if(c) localStorage.setItem(DE_CACHE,JSON.stringify(deD)); else localStorage.removeItem(DE_CACHE); if(antes!==JSON.stringify(c)&&!editando) desenhar(); }catch(e){} }
+// o dia especial entra às 2h da manhã e fica até as 4h do dia seguinte
+function deDias(){ const b=agoraBelem(); b.setHours(b.getHours()-2); return [iso(b),hojeBelem()]; }
+function deHoje(){ if(!entrou) return null; const D=deDias(); if(!deD||!D.includes(deD.dia)){ deD=null; try{ const g=JSON.parse(localStorage.getItem(DE_CACHE)); if(g&&g.c&&D.includes(g.dia)) deD=g; }catch(e){} } return deD&&deD.c; }
+async function carregarDiaEsp(){ if(!entrou||soSalvo||!sb) return; const D=deDias(); if(D.join()===deVez&&Date.now()-deEm<50000) return; deVez=D.join(); deEm=Date.now();
+  try{ const r=await sb.from("dia_especial").select("dia,conteudo").in("dia",D).order("dia",{ascending:false}).limit(1).maybeSingle(); if(r.error) return; const antes=JSON.stringify(deHoje()), c=r.data&&r.data.conteudo||null;
+    deD=c?{dia:r.data.dia,c:c}:null; if(c) localStorage.setItem(DE_CACHE,JSON.stringify(deD)); else localStorage.removeItem(DE_CACHE); if(antes!==JSON.stringify(c)&&!editando) desenhar(); }catch(e){} }
 function deQuem(){ return quemSouEu()||String(meuNome||"").trim().split(" ")[0]; }
-const carregar_DE=carregar; carregar=function(d){ const s=carregar_DE.apply(this,arguments); if(!leTela||editando) return s; const c=deHoje(); if(!c||!c.horas) return s; const h=dDe(hojeBelem()); if(iso(segunda(d))!==iso(segunda(h))) return s;
+const carregar_DE=carregar; carregar=function(d){ const s=carregar_DE.apply(this,arguments); if(!leTela||editando) return s; const c=deHoje(); if(!c||!c.horas) return s; const h=dDe(deD.dia); if(iso(segunda(d))!==iso(segunda(h))) return s;
   const i=idxDia(h); Object.keys(c.horas).forEach(n=>{ const v=s.pessoas[n]; if(v&&trabalha(v[i])) v[i]=Object.assign({},v[i],c.horas[n]); }); return s; };
 { const f=zap; zap=function(){ leTela++; try{ return f.apply(this,arguments); } finally{ leTela--; } }; }
-function deMarcos(c){ const M=c.marcos||[]; if(!M.length) return ""; const b=agoraBelem(); let ag=b.getHours()*60+b.getMinutes(); if(b.getHours()<4) ag+=1440; const px=M.findIndex(m=>min(m.h)>ag), n=M.length-1; let pos=0;
+function deMarcos(c){ const M=c.marcos||[]; if(!M.length) return ""; const b=agoraBelem(); let ag=b.getHours()*60+b.getMinutes(); if(iso(b)!==deD.dia) ag+=1440; const px=M.findIndex(m=>min(m.h)>ag), n=M.length-1; let pos=0;
   if(px<0) pos=100; else if(px>0){ const a=min(M[px-1].h), z=min(M[px].h); pos=(px-1+(ag-a)/(z-a))/n*100; }
   return "<div class='de-tr' aria-hidden='true'><i style='width:"+pos+"%'></i>"+M.map((m,i)=>"<s style='left:"+(i*100/n)+"%'></s>").join("")+(pos>0&&pos<100?"<u style='left:"+pos+"%'></u>":"")+"</div><div class='de-ms'>"+M.map((m,i)=>"<div"+(i===px?" class='ag'":"")+"><b>"+hBR(min(m.h))+"</b>"+esc(m.t)+"</div>").join("")+"</div>"; }
 function deCartao(c){ const p=(c.pessoas||{})[deQuem()]; return "<div class='card-turno de-ct'><div class='le-rot'>"+esc(c.titulo)+(p?" · "+esc(p.turno):"")+"</div><div class='de-gr"+((p?p.area:c.geral).length>12?" md":"")+"'>"+esc(p?p.area:c.geral)+"</div><div class='de-sb'>"+esc(p?p.sub:c.geralSub)+"</div>"+deMarcos(c)+"<button class='btn de-ver' onclick='deAbrir()'>Ver divisão de tarefas</button></div>"; }
@@ -4973,15 +4975,15 @@ function deDivisao(c){ const p=(c.pessoas||{})[deQuem()], abas=(p?[["minha","Min
   else if(deAba==="pessoa") h+=c.porPessoa.map(g=>"<h3>"+esc(g.g)+"</h3>"+g.l.map(x=>kz(x[0],esc(x[1]),x[2])).join("")).join("");
   else h+=c.porCozinha.map(x=>kz(x[0],"Manhã: <b>"+esc(x[1])+"</b> · Noite: <b>"+esc(x[2])+"</b>",x[3])).join("");
   return h+"<h3>Atenção de todos</h3><p>"+esc(c.atencao)+"</p>"; }
-function deAbrir(){ verAba("tarefas"); inicio=segunda(dDe(hojeBelem())); diaTar=idxDia(dDe(hojeBelem())); desenhar(); window.scrollTo(0,0); }
+function deAbrir(){ verAba("tarefas"); if(deHoje()){ inicio=segunda(dDe(deD.dia)); diaTar=idxDia(dDe(deD.dia)); } desenhar(); window.scrollTo(0,0); }
 function dePor(id,ref,onde,h){ let b=document.getElementById(id); if(!h||!ref){ if(b) b.remove(); return; } if(!b){ ref.insertAdjacentHTML(onde,"<div id='"+id+"' class='de-bx'></div>"); b=document.getElementById(id); } if(b.dataset.h!==h){ b.dataset.h=h; b.innerHTML=h; } }
 function desenharDiaEsp(){ const c=deHoje(), ho=document.getElementById("vHoje"), ta=document.getElementById("vTarefas"); if(!ho||!ta) return; ho.classList.toggle("de-on",!!c);
   if(c&&aba==="hoje"){ const el=document.getElementById("cardTurno"), h=deCartao(c); if(el&&(!el.querySelector(".de-ct")||deMsg!==h)){ deMsg=h; el.innerHTML=h; }
     const lt=document.querySelector("#leTar small"); if(lt&&/^Nenhuma/.test(lt.textContent)) lt.textContent="Ver a divisão de hoje"; }
   dePor("deQuadro",document.getElementById("atalhosHoje"),"beforebegin",c&&aba==="hoje"?deQuadro(c):"");
-  const noDia=!!c&&aba==="tarefas"&&diaTarIso()===hojeBelem(); ta.classList.toggle("de-on",noDia); dePor("deDiv",document.getElementById("diasTar"),"afterend",noDia?deDivisao(c):""); }
+  const noDia=!!c&&aba==="tarefas"&&diaTarIso()===deD.dia; ta.classList.toggle("de-on",noDia); dePor("deDiv",document.getElementById("diasTar"),"afterend",noDia?deDivisao(c):""); }
 ["desenhar","verAba","desenharCardTurno","leArrumarHoje","desenharTarefas"].forEach(n=>{ const f=window[n]; window[n]=function(){ const r=f.apply(this,arguments); try{ desenharDiaEsp(); if(n==="desenhar"||n==="verAba") carregarDiaEsp(); }catch(e){ console.error(e); } return r; }; });
-setInterval(()=>{ if(!entrou||document.hidden) return; carregarDiaEsp(); desenharDiaEsp(); },60000);
+{ const f=()=>{ if(!entrou||document.hidden) return; carregarDiaEsp(); desenharDiaEsp(); }; setInterval(f,60000); document.addEventListener("visibilitychange",f); }
 { const st=document.createElement("style"); st.textContent=`#vTarefas.de-on>:not(h2,.risco,.semana,#diasTar,#deDiv){display:none!important} #vHoje.de-on #hojeEvento,#vHoje.de-on #hojeEventoLista{display:none}
 .de-gr{font:800 42px/1.08 Raleway,sans-serif;font-feature-settings:"lnum";letter-spacing:-.8px;margin:3px 0 5px;color:#fff} .de-gr.md{font-size:30px} .de-sb{font-size:15.5px;color:#e6edf8}
 .de-tr{position:relative;height:6px;background:#ffffff40;border-radius:3px;margin:24px 5px 10px} .de-tr>*{position:absolute;top:0} .de-tr i{left:0;bottom:0;background:#fff;border-radius:3px} .de-tr s{top:-2px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px #00336b} .de-tr u{top:-6px;width:5px;height:18px;margin-left:-2px;border-radius:2px;background:#ff131d;box-shadow:0 0 0 3px #00336b}
